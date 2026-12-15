@@ -1916,3 +1916,251 @@ body.host {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------------------------------------------------------------- Tablero Modo Fiesta */
+#btn-sound.is-off { opacity: 0.55; }
+
+.board-track {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
+  margin: 6px 0 18px;
+}
+
+.board-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px 10px;
+  min-height: 96px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(8, 6, 15, 0.55));
+  text-align: center;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.board-tile__num {
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  opacity: 0.55;
+}
+
+.board-tile__emoji { font-size: 26px; line-height: 1.1; }
+
+.board-tile__name {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #ded4ee;
+  opacity: 0.9;
+}
+
+.board-tile--start { background: linear-gradient(180deg, rgba(200, 255, 77, 0.16), rgba(8, 6, 15, 0.6)); border-color: rgba(200, 255, 77, 0.4); }
+.board-tile--cyan { border-color: rgba(67, 231, 255, 0.28); }
+.board-tile--pink { border-color: rgba(255, 61, 139, 0.28); }
+.board-tile--lime { border-color: rgba(200, 255, 77, 0.28); }
+.board-tile--violet { border-color: rgba(160, 120, 255, 0.3); }
+.board-tile--orange { border-color: rgba(255, 145, 71, 0.3); }
+
+.board-tile.is-done { opacity: 0.55; filter: saturate(0.7); }
+.board-tile.is-done::after {
+  content: '✓';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 11px;
+  color: var(--lime);
+  font-weight: 800;
+}
+
+.board-tile.is-here {
+  opacity: 1;
+  border-color: var(--orange);
+  background: linear-gradient(180deg, rgba(255, 145, 71, 0.26), rgba(8, 6, 15, 0.6));
+  box-shadow: 0 0 0 2px rgba(255, 145, 71, 0.3), 0 14px 34px rgba(255, 145, 71, 0.18);
+  transform: translateY(-3px) scale(1.03);
+}
+
+.board-tile__token {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  font-size: 22px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+  animation: token-bounce 1.4s ease-in-out infinite;
+}
+
+@keyframes token-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px) rotate(-6deg); }
+}
+
+.dice-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 145, 71, 0.35);
+  background: radial-gradient(circle at 18% 20%, rgba(255, 61, 139, 0.16), transparent 60%), rgba(8, 6, 15, 0.5);
+}
+
+.dice-panel__info { max-width: 60ch; }
+.dice-panel__info .stage-title { margin: 0 0 6px; }
+
+.dice-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 26px;
+  border-radius: 20px;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(160deg, var(--orange), var(--pink));
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  box-shadow: 0 14px 34px rgba(255, 61, 139, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dice-btn:hover { transform: translateY(-2px) rotate(-2deg); box-shadow: 0 18px 40px rgba(255, 61, 139, 0.45); }
+.dice-btn:active { transform: translateY(1px) scale(0.97); }
+.dice-btn__face { font-size: 34px; line-height: 1; }
+.dice-btn__label { font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+.board-finish { text-align: center; }
+
+/* ---------------------------------------------------------------- El impostor */
+.impostor-brief {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  border: 1px solid rgba(160, 120, 255, 0.35);
+  background: rgba(160, 120, 255, 0.08);
+}
+.impostor-brief .q-text { margin: 4px 0 6px; }
+
+.clue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+
+.clue-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: rgba(8, 6, 15, 0.45);
+}
+
+.clue-card__name { font-size: 12.5px; font-weight: 700; }
+.clue-card__text { grid-column: 1 / -1; margin: 2px 0 0; font-size: 14px; line-height: 1.35; color: var(--cream); }
+.clue-card__votes { position: absolute; top: 8px; right: 10px; font-size: 11px; font-weight: 700; color: var(--orange); }
+.clue-card.is-impostor { border-color: rgba(255, 61, 139, 0.6); background: rgba(255, 61, 139, 0.12); box-shadow: 0 0 0 2px rgba(255, 61, 139, 0.18); }
+
+.impostor-verdict {
+  padding: 20px 22px;
+  border-radius: 20px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+.impostor-verdict.is-caught { border: 1px solid rgba(200, 255, 77, 0.4); background: rgba(200, 255, 77, 0.08); }
+.impostor-verdict.is-escaped { border: 1px solid rgba(255, 61, 139, 0.4); background: rgba(255, 61, 139, 0.08); }
+.impostor-verdict .done-title { margin: 4px 0 8px; }
+
+/* ---------------------------------------------------------------- Mentira piadosa */
+.lie-options { display: grid; gap: 10px; margin-top: 12px; }
+.lie-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(8, 6, 15, 0.45);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.lie-option__letter {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(67, 231, 255, 0.16);
+  color: var(--cyan);
+  font-weight: 800;
+  font-size: 13px;
+}
+.lie-option__main { display: flex; flex-direction: column; gap: 3px; }
+.lie-option__main small { color: #c8bedc; font-size: 12px; }
+.lie-option.is-truth {
+  border-color: rgba(200, 255, 77, 0.55);
+  background: rgba(200, 255, 77, 0.1);
+  box-shadow: 0 0 0 2px rgba(200, 255, 77, 0.16);
+}
+.lie-option.is-truth .lie-option__letter { background: var(--lime); color: var(--ink); }
+
+/* ---------------------------------------------------------------- Reflejos */
+.reflejos-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 300px;
+  padding: 28px;
+  border-radius: 22px;
+  text-align: center;
+  transition: background 0.2s ease;
+}
+.reflejos-stage.is-wait { border: 1px solid rgba(255, 61, 139, 0.45); background: radial-gradient(circle at 50% 30%, rgba(255, 61, 139, 0.22), rgba(8, 6, 15, 0.7)); }
+.reflejos-stage.is-go { border: 1px solid rgba(200, 255, 77, 0.55); background: radial-gradient(circle at 50% 30%, rgba(200, 255, 77, 0.28), rgba(8, 6, 15, 0.7)); animation: go-pulse 0.6s ease-in-out infinite alternate; }
+.reflejos-alert { margin: 6px 0 0; font-weight: 700; color: var(--pink); }
+.reflejos-go {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(64px, 12vw, 150px);
+  line-height: 0.95;
+  color: var(--lime);
+  text-shadow: 0 0 40px rgba(200, 255, 77, 0.6);
+}
+@keyframes go-pulse { from { box-shadow: 0 0 0 0 rgba(200, 255, 77, 0.15); } to { box-shadow: 0 0 46px 8px rgba(200, 255, 77, 0.22); } }
+
+.reflejos-ranking { display: grid; gap: 8px; margin-top: 8px; }
+.reflejos-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(8, 6, 15, 0.4);
+}
+.reflejos-row.is-top { border-color: rgba(200, 255, 77, 0.4); background: rgba(200, 255, 77, 0.07); }
+.reflejos-row.is-false { opacity: 0.65; }
+.reflejos-row__pos { width: 34px; font-weight: 800; color: var(--orange); }
+.reflejos-row__name { flex: 1; font-weight: 700; }
+.reflejos-row__time { font-variant-numeric: tabular-nums; color: #c8bedc; font-size: 13px; }
+.reflejos-row__gain { width: 56px; text-align: right; color: var(--lime); font-family: var(--font-display); font-size: 16px; }

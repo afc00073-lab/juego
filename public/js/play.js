@@ -13,7 +13,10 @@ const MODE = {
   foto: { name: 'Dibuja la foto', emoji: '🎨', color: 'orange' },
   nunca: { name: 'Yo nunca', emoji: '🙈', color: 'lime' },
   parejas: { name: 'Pareja perfecta', emoji: '💘', color: 'violet' },
-  retos: { name: 'Retos en pareja', emoji: '🎭', color: 'pink' }
+  retos: { name: 'Retos en pareja', emoji: '🎭', color: 'pink' },
+  impostor: { name: 'El impostor', emoji: '🕵️‍♂️', color: 'violet' },
+  mentira: { name: 'Mentira piadosa', emoji: '🤥', color: 'cyan' },
+  reflejos: { name: 'Duelo de reflejos', emoji: '⚡', color: 'lime' }
 };
 const PARTY_NAMES = {
   saber: 'El Saber es Poder',
@@ -22,7 +25,10 @@ const PARTY_NAMES = {
   sido: '¿Has sido tú?',
   parejas: 'Pareja perfecta',
   retos: 'Retos en pareja',
-  foto: 'Dibuja la foto'
+  foto: 'Dibuja la foto',
+  impostor: 'El impostor',
+  mentira: 'Mentira piadosa',
+  reflejos: 'Duelo de reflejos'
 };
 const LETTERS = ['A', 'B', 'C', 'D'];
 const LEVEL = { suave: 'Ligera', profundo: 'Profunda', picante: 'Picante 🔥' };
@@ -274,12 +280,16 @@ function render() {
   if (!joined || !state) return;
 
   if (!state.game) {
+    if (state.party) {
+      renderPartyBoardPhone();
+      return;
+    }
     renderLobby();
     return;
   }
 
   const g = state.game;
-  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${state.party ? state.party.step : ''}`;
+  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${state.party ? state.party.position : ''}`;
   if (key === lastViewKey) {
     liveUpdate(g);
     return;
@@ -378,6 +388,9 @@ function buildGameView(s) {
     case 'nunca': return buildNunca(s);
     case 'parejas': return buildParejas(s);
     case 'retos': return buildRetos(s);
+    case 'impostor': return buildImpostor(s);
+    case 'mentira': return buildMentira(s);
+    case 'reflejos': return buildReflejos(s);
     default: return null;
   }
 }
@@ -386,11 +399,59 @@ function partyBarHtml(party) {
   if (party.finished) {
     return `<div class="party-bar party-bar--done"><b>🎉 Modo Fiesta</b><span>¡Fiesta completada!</span></div>`;
   }
-  const next = party.plan[party.step + 1];
+  const tile = party.currentTile;
+  const meta = tile ? MODE[tile.mode] : null;
   return `<div class="party-bar">
-    <b>🎉 Fiesta · ${party.step + 1}/${party.total}</b>
-    <span>${next ? `Después: ${esc(PARTY_NAMES[next] || next)}` : 'Última prueba'}</span>
+    <b>🎉 Isla · ${party.position}/${party.total}</b>
+    <span>${tile ? `Casilla ${tile.index}: ${esc(meta?.name || tile.label)}` : 'Esperando tirada del anfitrión'}</span>
   </div>`;
+}
+
+/** Tablero en el móvil: los jugadores esperan la tirada del anfitrión o ven el final. */
+function renderPartyBoardPhone() {
+  const s = state;
+  const party = s.party;
+  lastViewKey = `party:${party.phase}:${party.position}`;
+  cleanupLab();
+  cleanupPad();
+  timerStop();
+  timerStop = () => {};
+
+  const sorted = sortByScore(s.players);
+  const rank = sorted.findIndex((p) => p.id === s.you.id) + 1;
+  const chips = party.board.map((t) => {
+    const m = MODE[t.mode];
+    let cls = '';
+    if (party.finished || t.index < party.position) cls = 'is-done';
+    else if (t.index === party.position) cls = party.phase === 'playing' ? 'is-now' : 'is-here';
+    return `<span class="party-chip ${cls}" title="Casilla ${t.index}: ${esc(t.label)}">${m?.emoji || '🎲'}</span>`;
+  }).join('');
+
+  if (party.finished) {
+    screenEl.innerHTML = `
+      <div class="game-view fade-in">
+        <div class="phone-card pop">
+          <span class="big-emoji">🏆</span>
+          <p class="eyebrow">Fin de la fiesta</p>
+          <h1 class="phone-q phone-q--sm">¡Isla completada!</h1>
+          <p class="phone-hint">Has quedado en <b>${rank > 0 ? `${rank}º` : 'la clasificación'}</b> con <b>${s.you.score}</b> puntos. Mira la pantalla grande para ver el podio completo.</p>
+          <div class="board-mini">${chips}</div>
+        </div>
+      </div>`;
+  } else {
+    screenEl.innerHTML = `
+      <div class="game-view fade-in">
+        <div class="party-bar"><b>🎉 Isla · ${party.position}/${party.total}</b><span>${party.position === 0 ? 'En la salida' : `Casilla ${party.position}`}</span></div>
+        <div class="phone-card pop">
+          <span class="big-emoji">🎲</span>
+          <p class="eyebrow">Modo Fiesta</p>
+          <h1 class="phone-q phone-q--sm">La isla de la previa</h1>
+          <p class="phone-hint">El anfitrión tira el dado en la pantalla grande. Cuando caigáis en una casilla, jugaréis su prueba desde el móvil.</p>
+          <div class="board-mini">${chips}</div>
+        </div>
+      </div>`;
+  }
+  updateChrome();
 }
 
 function gameHead(g, progress) {
@@ -1081,6 +1142,213 @@ function buildRetos(s) {
   return { html: gameHead(g, '') + waitCard('🎭', 'Retos en pareja', 'Mira la pantalla grande.') };
 }
 
+/* ---------------------------------------------------------------- EL IMPOSTOR */
+
+function buildImpostor(s) {
+  const g = s.game;
+  const head = gameHead(g, g.round ? `Ronda ${g.round} de ${g.totalRounds}` : `${g.totalRounds} rondas`);
+
+  if (g.phase === 'intro') {
+    return { html: head + waitCard('🕵️‍♂️', 'El impostor', 'Mira la pantalla grande. En un momento recibirás la palabra secreta… o no.') };
+  }
+
+  if (g.phase === 'clue') {
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">${esc(g.cat || 'Palabra secreta')} · pista</p>
+        ${g.isImpostor
+          ? `<div class="impostor-flag">🕵️‍♂️ Eres el impostor</div>
+             <p class="phone-hint">No conoces la palabra. Lee las pistas de los demás y suelta una que suene creíble.</p>`
+          : `<h1 class="phone-q phone-q--sm">${esc(g.myWord || '')}</h1>
+             <p class="phone-hint">Escribe una pista de una o dos palabras. Que no sea demasiado obvia.</p>`}
+        ${g.mySubmitted
+          ? `<div class="submitted-badge">✅ Pista enviada: «${esc(g.myClue || '')}»</div>`
+          : `<form id="impostor-form" class="inline-form" autocomplete="off">
+               <input class="input" id="impostor-text" maxlength="80" placeholder="Tu pista…" autocomplete="off">
+               <button class="btn btn--pink btn--block" type="submit" id="impostor-submit">Enviar pista</button>
+             </form>`}
+        <p class="phone-hint">${g.submittedCount} / ${g.connectedCount} pistas enviadas.</p>
+      </div>`;
+    return { html };
+  }
+
+  if (g.phase === 'vote') {
+    const others = s.players.filter((p) => p.id !== s.you.id && p.connected);
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">¿Quién es el impostor?</p>
+        <div class="clue-list">
+          ${(g.entries || []).map((e) => `<div class="clue-list__row">${avatarHtml(e, 'avatar--xs')}<span class="grow">${esc(e.name)}</span><span class="clue-list__text">«${esc(e.text || 'sin pista')}»</span></div>`).join('')}
+        </div>
+        <div class="people-grid people-grid--tight">
+          ${others.map((p) => `
+            <button class="person-btn ${g.myVote === p.id ? 'is-picked' : ''}" type="button" data-impostor-vote="${esc(p.id)}">
+              ${avatarHtml(p, 'avatar--lg')}
+              <span>${esc(p.name)}</span>
+              ${g.myVote === p.id ? '<b class="person-btn__check">✓</b>' : ''}
+            </button>`).join('') || '<p class="phone-hint">No hay a quién votar…</p>'}
+        </div>
+        <p class="phone-hint">${g.myVote ? 'Voto enviado. Puedes cambiarlo hasta el final.' : 'Toca a quien creas impostor.'} ${g.votesCount}/${g.connectedCount} votos.</p>
+      </div>`;
+    return {
+      html,
+      live: (gg) => {
+        $$('[data-impostor-vote]').forEach((b) => b.classList.toggle('is-picked', b.dataset.impostorVote === gg.myVote));
+      }
+    };
+  }
+
+  if (g.phase === 'reveal' && g.result) {
+    const r = g.result;
+    const mine = g.myGain || 0;
+    const title = mine > 0 ? `+${mine} puntos` : 'Esta vez nada';
+    const text = g.isImpostor
+      ? r.caught ? 'Te han pillado. La próxima vez disimula mejor.' : '¡Has escapado! El grupo no te señaló.'
+      : r.caught ? '¡Le habéis pillado! Buen ojo.' : 'Se os escapó el impostor.';
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">La palabra era</p>
+        <h1 class="phone-q phone-q--sm">${esc(r.word || '…')}</h1>
+        <p class="wait-sub">Impostor: <b>${esc(r.impostor?.name || 'nadie')}</b></p>
+        <div class="feedback ${g.isImpostor === r.caught ? 'is-bad' : mine > 0 ? 'is-good' : 'is-neutral'}">
+          <p class="feedback__title">${title}</p>
+          <p class="feedback__text">${text}</p>
+        </div>
+      </div>`;
+    return { html };
+  }
+
+  return { html: head + waitCard('🕵️‍♂️', 'El impostor', 'Mira la pantalla grande.') };
+}
+
+/* ---------------------------------------------------------------- MENTIRA PIADOSA */
+
+function buildMentira(s) {
+  const g = s.game;
+  const head = gameHead(g, g.round ? `Pregunta ${g.round} de ${g.totalRounds}` : `${g.totalRounds} preguntas`);
+
+  if (g.phase === 'intro') {
+    return { html: head + waitCard('🤥', 'Mentira piadosa', 'Mira la pantalla grande. La pregunta sale en nada.') };
+  }
+
+  if (g.phase === 'write') {
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">Inventa la mentira</p>
+        <h1 class="phone-q phone-q--sm">${esc(g.question || '')}</h1>
+        ${g.mySubmitted
+          ? `<div class="submitted-badge">✅ Mentira enviada: «${esc(g.myLie || '')}»</div>`
+          : `<form id="mentira-form" class="inline-form" autocomplete="off">
+               <input class="input" id="mentira-text" maxlength="70" placeholder="Tu respuesta falsa…" autocomplete="off">
+               <button class="btn btn--pink btn--block" type="submit" id="mentira-submit">Enviar mentira</button>
+             </form>`}
+        <p class="phone-hint">${g.submittedCount} / ${g.connectedCount} respuestas. Que suene creíble, no hace falta que sea verdad.</p>
+      </div>`;
+    return { html };
+  }
+
+  if (g.phase === 'vote') {
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">¿Cuál es la verdad?</p>
+        <h1 class="phone-q phone-q--sm">${esc(g.question || '')}</h1>
+        <div class="lie-list">
+          ${(g.options || []).map((o, i) => {
+            const own = o.id === `lie:${s.you.id}`;
+            return `<button class="lie-btn ${g.myVote === o.id ? 'is-picked' : ''}" type="button" data-lie-vote="${esc(o.id)}" ${own ? 'disabled' : ''}>
+              <span class="lie-btn__letter">${LETTERS[i] || '•'}</span>
+              <span class="grow">${esc(o.text)}</span>
+              ${own ? '<small>tuya</small>' : g.myVote === o.id ? '<b>✓</b>' : ''}
+            </button>`;
+          }).join('')}
+        </div>
+        <p class="phone-hint">${g.myVote ? 'Voto enviado.' : 'Elige la que creas verdadera.'} ${g.votesCount}/${g.connectedCount} votos.</p>
+      </div>`;
+    return {
+      html,
+      live: (gg) => {
+        $$('[data-lie-vote]').forEach((b) => b.classList.toggle('is-picked', b.dataset.lieVote === gg.myVote));
+      }
+    };
+  }
+
+  if (g.phase === 'reveal' && g.result) {
+    const r = g.result;
+    const mine = g.myGain || 0;
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">La verdad era…</p>
+        <h1 class="phone-q phone-q--sm">${esc(r.truth || '')}</h1>
+        <div class="feedback ${mine > 0 ? 'is-good' : 'is-neutral'}">
+          <p class="feedback__title">${mine > 0 ? `+${mine} puntos` : 'Sin premio esta vez'}</p>
+          <p class="feedback__text">${mine > 0 ? 'Buen olfato o buena mentira. Las dos valen.' : 'Otra ronda y a farolear mejor.'}</p>
+        </div>
+        <div class="lie-list lie-list--result">
+          ${(r.options || []).map((o) => `<div class="lie-btn ${o.truth ? 'is-truth' : ''}"><span class="lie-btn__letter">${o.truth ? '✓' : '🤥'}</span><span class="grow">${esc(o.text)}</span><small>${o.votes} ${plural(o.votes, 'voto', 'votos')}</small></div>`).join('')}
+        </div>
+      </div>`;
+    return { html };
+  }
+
+  return { html: head + waitCard('🤥', 'Mentira piadosa', 'Mira la pantalla grande.') };
+}
+
+/* ---------------------------------------------------------------- DUELO DE REFLEJOS */
+
+function buildReflejos(s) {
+  const g = s.game;
+  const head = gameHead(g, g.round ? `Ronda ${g.round} de ${g.totalRounds}` : `${g.totalRounds} rondas`);
+
+  if (g.phase === 'intro') {
+    return { html: head + waitCard('⚡', 'Duelo de reflejos', 'Mira la pantalla grande. Cuando se ponga en verde, toca lo más rápido que puedas.') };
+  }
+
+  if (g.phase === 'wait') {
+    return {
+      html: head + `
+        <div class="phone-card pop reflejos-phone is-wait">
+          <span class="big-emoji">🔴</span>
+          <h1 class="phone-q phone-q--sm">Espera la señal…</h1>
+          <p class="phone-hint">${g.myFalseStart ? 'Te has precipitado: esta ronda te quedas sin puntos. Aun así puedes esperar la señal.' : 'No toques todavía. La señal puede llegar en cualquier momento.'}</p>
+          <button class="tap-btn tap-btn--wait" type="button" data-tap>${g.myFalseStart ? '😅 Precipitado' : 'Espera…'}</button>
+        </div>`
+    };
+  }
+
+  if (g.phase === 'go') {
+    return {
+      html: head + `
+        <div class="phone-card pop reflejos-phone is-go">
+          <span class="big-emoji">⚡</span>
+          <h1 class="phone-q">¡TOCA YA!</h1>
+          <p class="phone-hint">${g.myTap ? (g.myTap.falseStart ? 'Esta ronda te has precipitado.' : `Has tocado en ${g.myTap.ms} ms. ¡A la espera del resto!`) : 'Lo más rápido que puedas.'}</p>
+          <button class="tap-btn tap-btn--go" type="button" data-tap ${g.myTap ? 'disabled' : ''}>${g.myTap ? (g.myTap.falseStart ? '🚫 Sin puntos' : `✅ ${g.myTap.ms} ms`) : 'TOCA'}</button>
+        </div>`
+    };
+  }
+
+  if (g.phase === 'reveal' && g.result) {
+    const row = (g.result.ranking || []).find((r) => r.id === s.you.id);
+    const place = g.myPlace;
+    const mine = g.myGain || 0;
+    const html = head + `
+      <div class="phone-card pop">
+        <p class="eyebrow">Resultado de la ronda</p>
+        <h1 class="phone-q phone-q--sm">${place ? `${place}º puesto` : g.myFalseStart ? 'Te adelantaste' : 'No llegaste a tocar'}</h1>
+        <div class="feedback ${mine > 0 ? 'is-good' : 'is-neutral'}">
+          <p class="feedback__title">${mine > 0 ? `+${mine} puntos` : '0 puntos'}</p>
+          <p class="feedback__text">${g.myFalseStart ? 'Tocaste antes de la señal. La próxima, aguanta.' : typeof g.myMs === 'number' ? `Tu tiempo: ${g.myMs} ms.` : 'Sin tiempo registrado.'}</p>
+        </div>
+        <div class="mini-tally">
+          ${(g.result.ranking || []).slice(0, 5).map((r) => `<div class="mini-tally__row">${avatarHtml(r, 'avatar--xs')}<span class="mini-tally__name">${esc(r.name)}</span><b>${r.falseStart ? '🚫' : typeof r.ms === 'number' ? `${r.ms} ms` : '—'}</b></div>`).join('')}
+        </div>
+      </div>`;
+    return { html };
+  }
+
+  return { html: head + waitCard('⚡', 'Duelo de reflejos', 'Mira la pantalla grande.') };
+}
+
 /* ---------------------------------------------------------------- FIN DE RONDA */
 
 function buildDone(s) {
@@ -1124,7 +1392,7 @@ function buildDone(s) {
             ${sorted.slice(0, 3).map((p, i) => `<div class="mini-podium__row"><span class="mini-podium__medal">${['🥇', '🥈', '🥉'][i]}</span>${avatarHtml(p, 'avatar--sm')}<span class="grow">${esc(p.name)}</span><b>${p.score}</b></div>`).join('')}
           </div>
           <p class="wait-sub">${s.party
-            ? (s.party.finished ? '¡Fiesta completada! Mira la pantalla grande para ver la clasificación final.' : 'Siguiente prueba en camino… Mira la pantalla grande.')
+            ? (s.party.finished ? '¡Fiesta completada! Mira la pantalla grande para ver la clasificación final.' : 'El anfitrión volverá al tablero para la siguiente tirada. Mira la pantalla grande.')
             : 'El anfitrión decide qué jugamos ahora. Mira la pantalla grande.'}</p>
         </div>
       </div>`
@@ -1211,6 +1479,31 @@ function bindScreen() {
     const pareja = event.target.closest('[data-pareja-answer]');
     if (pareja) {
       socket.emit('game:action', { type: 'answer', choice: pareja.dataset.parejaAnswer });
+      return;
+    }
+
+    const impVote = event.target.closest('[data-impostor-vote]');
+    if (impVote) {
+      $$('[data-impostor-vote]').forEach((b) => b.classList.remove('is-picked'));
+      impVote.classList.add('is-picked');
+      socket.emit('game:action', { type: 'vote', targetId: impVote.dataset.impostorVote });
+      return;
+    }
+
+    const lieVote = event.target.closest('[data-lie-vote]');
+    if (lieVote && !lieVote.disabled) {
+      $$('[data-lie-vote]').forEach((b) => { if (!b.disabled) b.classList.remove('is-picked'); });
+      lieVote.classList.add('is-picked');
+      socket.emit('game:action', { type: 'vote', choice: lieVote.dataset.lieVote });
+      return;
+    }
+
+    const tap = event.target.closest('[data-tap]');
+    if (tap) {
+      socket.emit('game:action', { type: 'tap' });
+      tap.classList.add('is-tapped');
+      if (state?.game?.phase === 'go') tap.disabled = true;
+      return;
     }
   });
 
@@ -1235,6 +1528,26 @@ function bindScreen() {
   });
 
   screenEl.addEventListener('submit', (event) => {
+    if (event.target.matches('#impostor-form')) {
+      event.preventDefault();
+      const text = ($('#impostor-text')?.value || '').trim();
+      if (text.length < 2) return toast('Escribe una pista, aunque sea corta.', 'error');
+      const btn = $('#impostor-submit');
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+      socket.emit('game:action', { type: 'clue', text });
+      return;
+    }
+
+    if (event.target.matches('#mentira-form')) {
+      event.preventDefault();
+      const text = ($('#mentira-text')?.value || '').trim();
+      if (text.length < 2) return toast('Escribe una respuesta falsa.', 'error');
+      const btn = $('#mentira-submit');
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+      socket.emit('game:action', { type: 'lie', text });
+      return;
+    }
+
     if (!event.target.matches('#sido-form')) return;
     event.preventDefault();
     const text = ($('#sido-text')?.value || '').trim();

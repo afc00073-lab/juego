@@ -2,17 +2,23 @@ import {
   socket, $, $$, esc, avatarHtml, toast, copyText, confetti, startTimer,
   spawnReaction, loadHost, saveHost, sortByScore, plural
 } from './shared.js';
+import {
+  announceMode, announce, primeAudio, isMuted, toggleMuted, stopIntro
+} from './intro-audio.js';
 
 /* ---------------------------------------------------------------- Datos de modos */
 
 const MODES = [
-  { id: 'party', name: 'Modo Fiesta', emoji: '🎉', tag: 'De todo', color: 'orange', short: 'Siete pruebas encadenadas: trivial, votos, yo nunca, confesiones, parejas, retos y fotos.' },
+  { id: 'party', name: 'Modo Fiesta', emoji: '🎉', tag: 'De todo', color: 'orange', short: 'La isla de la previa: un tablero de 15 casillas con minijuegos, pruebas y sorpresas.' },
   { id: 'saber', name: 'El Saber es Poder', emoji: '🧠', tag: 'Trivial', color: 'cyan', short: 'Preguntas de verdad, respuestas a toda velocidad.' },
   { id: 'quien', name: '¿Quién es más...?', emoji: '👉', tag: 'Votación', color: 'pink', short: 'Votad en secreto y descubrid a quién señala el grupo.' },
   { id: 'sido', name: '¿Has sido tú?', emoji: '🕵️', tag: 'Confesiones', color: 'lime', short: 'Confesiones anónimas. El grupo intenta adivinar quién las escribió.' },
   { id: 'nunca', name: 'Yo nunca', emoji: '🙈', tag: 'Confesión rápida', color: 'lime', short: '¿Yo sí o yo nunca? La mayoría puntúa y los valientes cobran extra.' },
   { id: 'parejas', name: 'Pareja perfecta', emoji: '💘', tag: 'En parejas', color: 'violet', short: 'Parejas al azar: uno elige y el otro adivina qué elegiría. ¿Os conocéis?' },
   { id: 'retos', name: 'Retos en pareja', emoji: '🎭', tag: 'En parejas', color: 'pink', short: 'Parejas al azar, retos en directo y votos 🔥 Épico o 😐 Meh.' },
+  { id: 'impostor', name: 'El impostor', emoji: '🕵️‍♂️', tag: 'Deducción', color: 'violet', short: 'Todos conocen la palabra secreta menos uno. Dad pistas y descubrid al impostor.' },
+  { id: 'mentira', name: 'Mentira piadosa', emoji: '🤥', tag: 'Faroles', color: 'cyan', short: 'Inventa una respuesta falsa, cuela tu mentira y adivina la verdad.' },
+  { id: 'reflejos', name: 'Duelo de reflejos', emoji: '⚡', tag: 'Velocidad', color: 'lime', short: 'Espera la señal y toca el más rápido. Anda que no hay piques.' },
   { id: 'conocer', name: 'Preguntas para conocerse', emoji: '💬', tag: 'Charla', color: 'violet', short: 'Preguntas buenas de verdad, en voz alta y sin prisa.' },
   { id: 'foto', name: 'Dibuja la foto', emoji: '🎨', tag: 'Fotos', color: 'orange', short: 'Selfie con reto y filtro; otro la interviene y el grupo vota.' }
 ];
@@ -29,6 +35,8 @@ let firstConnect = true;
 let timerStop = () => {};
 let lastStageKey = '';
 let overlayLocked = false;
+let lastAudioMode = '';
+let lastAudioPhase = '';
 
 const els = {
   topCode: $('#top-code'),
@@ -46,6 +54,7 @@ const els = {
   chosenName: $('#chosen-mode'),
   chosenDesc: $('#chosen-desc'),
   btnStart: $('#btn-start'),
+  btnSound: $('#btn-sound'),
   stageTop: $('#stage-top'),
   stageBody: $('#stage-body'),
   stageControls: $('#stage-controls'),
@@ -136,6 +145,18 @@ function bindEvents() {
   $('#qr-modal-copy').addEventListener('click', () => copyJoinUrl());
   $('#overlay-btn').addEventListener('click', () => window.location.reload());
 
+  if (els.btnSound) {
+    els.btnSound.addEventListener('click', () => {
+      const silenced = toggleMuted();
+      if (!silenced) {
+        primeAudio();
+        announce('Audio activado. ¡A jugar!');
+      }
+      updateSoundButton();
+    });
+    updateSoundButton();
+  }
+
   document.addEventListener('click', (event) => {
     const closer = event.target.closest('[data-close-modal]');
     if (closer) closeInviteModal();
@@ -151,6 +172,10 @@ function bindEvents() {
     if (!btn || btn.disabled) return;
     const action = btn.dataset.hostAction;
     if (action === 'next') socket.emit('host:action', { type: 'next' });
+    else if (action === 'roll') {
+      primeAudio();
+      socket.emit('host:action', { type: 'roll' });
+    }
     else if (action === 'lobby') socket.emit('host:lobby');
     else if (action === 'repeat') socket.emit('host:start', { mode: btn.dataset.mode });
     else if (action === 'kick') socket.emit('host:kick', { playerId: btn.dataset.id });
@@ -174,8 +199,17 @@ function bindEvents() {
 
   els.btnStart.addEventListener('click', () => {
     if (!current || current.game || !selectedMode) return;
+    primeAudio();
     socket.emit('host:start', { mode: selectedMode });
   });
+}
+
+function updateSoundButton() {
+  if (!els.btnSound) return;
+  const silenced = isMuted();
+  els.btnSound.textContent = silenced ? '🔇 Audio' : '🔊 Audio';
+  els.btnSound.setAttribute('aria-pressed', String(!silenced));
+  els.btnSound.classList.toggle('is-off', silenced);
 }
 
 function buildModeCards() {
@@ -197,6 +231,22 @@ function onState(state) {
   current = state;
   els.topCode.innerHTML = `<span class="dot"></span>SALA <b>${esc(state.code)}</b>`;
 
+  // Tablero del Modo Fiesta: no hay minijuego activo, pero seguimos en la vista de juego.
+  if (state.party && !state.game) {
+    document.title = 'LA PREVIA · La Isla de la Previa';
+    showView('game');
+    renderPartyBoard(state);
+    if (state.party.phase === 'board' && state.party.position === 0 && lastAudioPhase !== 'party') {
+      lastAudioPhase = 'party';
+      lastAudioMode = 'party';
+      announceMode('party');
+    } else if (state.party.phase === 'finished' && lastAudioPhase !== 'finished') {
+      lastAudioPhase = 'finished';
+      announce('¡Fin de la fiesta! Estos son los campeones de la previa.');
+    }
+    return;
+  }
+
   if (!state.game) {
     document.title = `LA PREVIA · Sala ${state.code}`;
     showView('lobby');
@@ -217,6 +267,9 @@ function showView(which) {
     timerStop();
     timerStop = () => {};
     lastStageKey = '';
+    lastAudioMode = '';
+    lastAudioPhase = '';
+    stopIntro();
   }
 }
 
@@ -275,10 +328,22 @@ function updateLobbySelection() {
 function renderStage(s) {
   const g = s.game;
   const meta = MODE_BY_ID[g.mode];
-  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${s.party ? s.party.step : ''}`;
+  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${s.party ? s.party.position : ''}`;
   if (key !== lastStageKey) {
     lastStageKey = key;
     if (g.phase === 'done' || (g.mode === 'foto' && g.phase === 'reveal') || s.party?.finished) confetti();
+  }
+
+  // Introducción hablada la primera vez que aparece cada modo (o al repetirlo).
+  if (g.phase === 'intro') {
+    if (lastAudioPhase !== 'intro' || lastAudioMode !== g.mode) {
+      lastAudioMode = g.mode;
+      lastAudioPhase = 'intro';
+      announceMode(g.mode);
+    }
+  } else {
+    lastAudioMode = g.mode;
+    lastAudioPhase = g.phase;
   }
 
   timerStop();
@@ -672,6 +737,138 @@ function renderStage(s) {
     }
   }
 
+  /* ---------- EL IMPOSTOR ---------- */
+  if (g.mode === 'impostor') {
+    progress = g.round ? `Ronda ${Math.min(g.round, g.totalRounds)} de ${g.totalRounds}` : `${g.totalRounds} rondas`;
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'Todos veréis la misma palabra secreta… menos el impostor. Dad una pista cada uno, leedlas y votad quién creéis que es el infiltrado.', ['+250 por pillar al impostor', '+400 si el impostor escapa', 'una pista corta por persona']);
+    } else if (g.phase === 'clue') {
+      body = `
+        <div class="q-head"><span class="tag tag--violet">🕵️ Palabra secreta</span><span class="q-count">${g.submittedCount} / ${g.connectedCount} pistas</span></div>
+        <div class="impostor-brief pop">
+          <span class="big-emoji">🤫</span>
+          <div>
+            <p class="eyebrow">Categoría: ${esc(g.cat || 'general')}</p>
+            <h2 class="q-text q-text--small">Cada uno escribe una pista sobre la palabra secreta. Que no sea demasiado obvia.</h2>
+            <p class="stage-lead">El impostor no la conoce: tendrá que improvisar y disimular.</p>
+          </div>
+        </div>
+        <div class="progress"><span style="width:${g.connectedCount ? Math.min(100, Math.round((g.submittedCount / g.connectedCount) * 100)) : 0}%"></span></div>`;
+      controls = `<div class="controls-hint">Cuando todos escriban, se abren las pistas para votar.</div><button class="btn btn--dark" type="button" data-host-action="next">Abrir votación ⏭</button>`;
+    } else if (g.phase === 'vote') {
+      body = `
+        <div class="q-head"><span class="tag tag--violet">🕵️ Las pistas</span><span class="q-count">✋ ${g.votesCount} / ${g.connectedCount} votos</span></div>
+        <p class="eyebrow">Categoría: ${esc(g.cat || 'general')}</p>
+        <div class="clue-grid">
+          ${(g.entries || []).map((e, i) => `<div class="clue-card pop" style="animation-delay:${i * 0.05}s">${avatarHtml(e, 'avatar--sm')}<span class="clue-card__name">${esc(e.name)}</span><p class="clue-card__text">«${esc(e.text || 'sin pista')}»</p></div>`).join('')}
+        </div>
+        <div class="wait-line big"><span class="wait-count">✋ <b>${g.votesCount}</b> / ${g.connectedCount}</span><span>votando al impostor en el móvil…</span></div>`;
+      controls = `<div class="controls-hint">Se revela solo cuando vote todo el mundo.</div><button class="btn btn--dark" type="button" data-host-action="next">Revelar ya ⏭</button>`;
+    } else if (g.phase === 'reveal' && g.result) {
+      const r = g.result;
+      body = `
+        <div class="q-head"><span class="tag tag--violet">🕵️ El veredicto</span><span class="q-count">Ronda ${g.round} de ${g.totalRounds}</span></div>
+        <div class="impostor-verdict ${r.caught ? 'is-caught' : 'is-escaped'} pop">
+          <span class="big-emoji">${r.caught ? '🎯' : '🫥'}</span>
+          <p class="eyebrow">La palabra era</p>
+          <h2 class="done-title center">${esc(r.word || '…')}</h2>
+          <p class="stage-lead center">El impostor era <b>${esc(r.impostor?.name || 'nadie')}</b>. ${r.caught
+            ? 'Le habéis pillado: +250 para quienes acertaron.'
+            : r.tie ? 'Hubo empate y el impostor se escabulle: +400 para él.' : 'Nadie le señaló: +400 para el impostor.'}</p>
+        </div>
+        <div class="clue-grid">
+          ${(r.entries || []).map((e) => `<div class="clue-card ${e.isImpostor ? 'is-impostor' : ''} pop">${avatarHtml(e, 'avatar--sm')}<span class="clue-card__name">${esc(e.name)} ${e.isImpostor ? '<span class="tag tag--pink">impostor</span>' : ''}</span><p class="clue-card__text">«${esc(e.text || 'sin pista')}»</p><span class="clue-card__votes">${e.votes ?? 0} ${plural(e.votes ?? 0, 'voto', 'votos')}</span></div>`).join('')}
+        </div>`;
+      controls = `<div class="controls-hint">Siguiente ronda en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente ronda →</button>`;
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Fin de los impostores' }));
+    }
+  }
+
+  /* ---------- MENTIRA PIADOSA ---------- */
+  if (g.mode === 'mentira') {
+    progress = g.round ? `Pregunta ${Math.min(g.round, g.totalRounds)} de ${g.totalRounds}` : `${g.totalRounds} preguntas`;
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'Cada ronda sale un dato curioso. Inventad una respuesta falsa que suene creíble y luego votad cuál es la verdad.', ['+300 por acertar la verdad', '+150 por cada voto que caiga en tu mentira', 'el farol es un arte']);
+    } else if (g.phase === 'write') {
+      body = `
+        <div class="q-head"><span class="tag tag--cyan">🤥 Inventad la mentira</span><span class="q-count">${g.submittedCount} / ${g.connectedCount} respuestas</span></div>
+        <h2 class="q-text">${esc(g.question || '')}</h2>
+        <p class="stage-lead">Escribid una respuesta falsa pero creíble. La verdad se mezclará con todas vuestras mentiras.</p>
+        <div class="progress"><span style="width:${g.connectedCount ? Math.min(100, Math.round((g.submittedCount / g.connectedCount) * 100)) : 0}%"></span></div>`;
+      controls = `<div class="controls-hint">Cuando todos escriban, se mezclan las respuestas.</div><button class="btn btn--dark" type="button" data-host-action="next">Abrir votación ⏭</button>`;
+    } else if (g.phase === 'vote') {
+      body = `
+        <div class="q-head"><span class="tag tag--cyan">🤥 ¿Cuál es la verdad?</span><span class="q-count">✋ ${g.votesCount} / ${g.connectedCount} votos</span></div>
+        <h2 class="q-text q-text--small">${esc(g.question || '')}</h2>
+        <div class="lie-options">
+          ${(g.options || []).map((o, i) => `<div class="lie-option pop" style="animation-delay:${i * 0.05}s"><span class="lie-option__letter">${LETTERS[i] || '•'}</span><span>${esc(o.text)}</span></div>`).join('')}
+        </div>`;
+      controls = `<div class="controls-hint">Se revela cuando vote todo el mundo.</div><button class="btn btn--dark" type="button" data-host-action="next">Revelar ya ⏭</button>`;
+    } else if (g.phase === 'reveal' && g.result) {
+      const r = g.result;
+      body = `
+        <div class="q-head"><span class="tag tag--cyan">🤥 La verdad era…</span><span class="q-count">Pregunta ${g.round} de ${g.totalRounds}</span></div>
+        <h2 class="q-text q-text--small">${esc(r.question || '')}</h2>
+        <div class="lie-options lie-options--result">
+          ${(r.options || []).map((o) => `
+            <div class="lie-option ${o.truth ? 'is-truth' : ''} pop">
+              <span class="lie-option__letter">${o.truth ? '✓' : '🤥'}</span>
+              <div class="lie-option__main">
+                <span>${esc(o.text)}</span>
+                <small>${o.truth ? 'La respuesta real' : `Mentira de ${esc(o.author?.name || 'alguien')}`} · ${o.votes} ${plural(o.votes, 'voto', 'votos')}${o.authorGain ? ` · +${o.authorGain}` : ''}</small>
+              </div>
+            </div>`).join('')}
+        </div>`;
+      controls = `<div class="controls-hint">Siguiente pregunta en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente pregunta →</button>`;
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Fin de las mentiras' }));
+    }
+  }
+
+  /* ---------- DUELO DE REFLEJOS ---------- */
+  if (g.mode === 'reflejos') {
+    progress = g.round ? `Ronda ${Math.min(g.round, g.totalRounds)} de ${g.totalRounds}` : `${g.totalRounds} rondas`;
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'La pantalla se pone en rojo y nadie puede tocar. Cuando aparezca la señal, todos tocan su móvil lo más rápido posible. El que se precipita se queda a cero.', ['+400 / +250 / +150 al podio', '+60 por participar', 'tocar antes de tiempo = 0']);
+    } else if (g.phase === 'wait') {
+      body = `
+        <div class="reflejos-stage is-wait pop">
+          <span class="big-emoji">🔴</span>
+          <h2 class="done-title center">No toquéis todavía…</h2>
+          <p class="stage-lead center">La señal puede llegar en cualquier momento. Mantened el dedo cerca, pero quietecito.</p>
+          ${g.falseStarts > 0 ? `<p class="reflejos-alert">${g.falseStarts} ${plural(g.falseStarts, 'se ha precipitado', 'se han precipitado')} y se queda${g.falseStarts === 1 ? '' : 'n'} sin puntos esta ronda.</p>` : ''}
+        </div>`;
+      controls = `<div class="controls-hint">La señal sale sola. También puedes lanzarla ya.</div><button class="btn btn--dark" type="button" data-host-action="next">Lanzar señal ⚡</button>`;
+    } else if (g.phase === 'go') {
+      body = `
+        <div class="reflejos-stage is-go pop">
+          <span class="big-emoji">⚡</span>
+          <h2 class="reflejos-go">¡YA!</h2>
+          <p class="stage-lead center">¡Tocad el móvil lo más rápido que podáis!</p>
+          <div class="wait-line big"><span class="wait-count">👆 <b>${g.tapsCount}</b> / ${g.connectedCount}</span><span>ya han tocado</span></div>
+        </div>`;
+      controls = `<div class="controls-hint">La ronda se cierra sola cuando toquen todos.</div><button class="btn btn--dark" type="button" data-host-action="next">Cerrar ronda ⏭</button>`;
+    } else if (g.phase === 'reveal' && g.result) {
+      const ranking = g.result.ranking || [];
+      body = `
+        <div class="q-head"><span class="tag tag--lime">⚡ Tiempos</span><span class="q-count">Ronda ${g.round} de ${g.totalRounds}</span></div>
+        <div class="reflejos-ranking">
+          ${ranking.map((row, i) => `
+            <div class="reflejos-row ${row.place && row.place <= 3 ? 'is-top' : ''} ${row.falseStart ? 'is-false' : ''} pop" style="animation-delay:${i * 0.05}s">
+              <span class="reflejos-row__pos">${row.falseStart ? '🚫' : row.place ? `${row.place}º` : '—'}</span>
+              ${avatarHtml(row, 'avatar--sm')}
+              <span class="reflejos-row__name">${esc(row.name)}</span>
+              <span class="reflejos-row__time">${row.falseStart ? 'se precipitó' : typeof row.ms === 'number' ? `${row.ms} ms` : 'no tocó'}</span>
+              <b class="reflejos-row__gain">${row.gain > 0 ? `+${row.gain}` : '0'}</b>
+            </div>`).join('')}
+        </div>`;
+      controls = `<div class="controls-hint">Siguiente ronda en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente ronda →</button>`;
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Fin de los reflejos' }));
+    }
+  }
+
   /* ---------- Cabecera del escenario ---------- */
   const stageDone = g.phase === 'done' || Boolean(party?.finished);
   els.stageTop.innerHTML = `
@@ -694,32 +891,140 @@ function renderStage(s) {
 
 /* ---------------------------------------------------------------- Plantillas */
 
-/** Barra superior del Modo Fiesta: prueba actual y plan de pruebas. */
+/** Barra del Modo Fiesta: recorrido del tablero y casilla actual. */
 function renderPartyStrip(party) {
-  const meta = party.currentMode ? MODE_BY_ID[party.currentMode] : null;
-  const chips = party.plan.map((id, i) => {
-    const m = MODE_BY_ID[id];
-    const cls = party.finished || i < party.step ? 'is-done' : i === party.step ? 'is-now' : '';
-    return `<span class="party-chip ${cls}" title="${esc(m?.name || id)}">${m?.emoji || '🎲'}</span>`;
+  const tile = party.currentTile;
+  const meta = tile ? MODE_BY_ID[tile.mode] : null;
+  const chips = party.board.map((t) => {
+    const m = MODE_BY_ID[t.mode];
+    let cls = '';
+    if (party.finished) cls = 'is-done';
+    else if (t.index < party.position) cls = 'is-done';
+    else if (t.index === party.position) cls = party.phase === 'playing' ? 'is-now' : 'is-here';
+    return `<span class="party-chip ${cls}" title="Casilla ${t.index}: ${esc(t.label)}">${m?.emoji || '🎲'}</span>`;
   }).join('');
   return `
     <div class="party-strip">
       <div class="party-strip__left">
-        <span class="party-strip__title">🎉 Modo Fiesta</span>
+        <span class="party-strip__title">🎉 La Isla de la Previa</span>
         <span class="party-strip__step">${party.finished
           ? '¡Fiesta completada!'
-          : `Prueba ${party.step + 1} de ${party.total}${meta ? ` · ${esc(meta.name)}` : ''}`}</span>
+          : tile
+            ? `Casilla ${tile.index} de ${party.total}${meta ? ` · ${esc(meta.name)}` : ''}`
+            : `Salida · ${party.position} de ${party.total} casillas${party.lastRoll ? ` · dado ${party.lastRoll}` : ''}`}</span>
       </div>
       <div class="party-strip__chips">${chips}</div>
     </div>`;
 }
 
-/** Botones de fin de prueba en Modo Fiesta. */
+/** Botones al terminar un minijuego del tablero. */
 function partyControls(party) {
   if (party.finished) {
     return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--lime" type="button" data-host-action="repeat" data-mode="party">🔁 Repetir la fiesta</button>`;
   }
-  return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Salir al lobby</button><button class="btn btn--lime" type="button" data-host-action="next">${party.isLast ? '🏁 Terminar la fiesta' : 'Siguiente prueba →'}</button>`;
+  const last = party.position >= party.total;
+  return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Salir al lobby</button><button class="btn btn--lime" type="button" data-host-action="next">${last ? '🏁 Terminar la fiesta' : 'Volver al tablero 🎲'}</button>`;
+}
+
+/** Vista del tablero (fase board) y clasificación final (fase finished). */
+function renderPartyBoard(s) {
+  const party = s.party;
+  const finished = party.finished;
+  timerStop();
+  timerStop = () => {};
+
+  if (!finished && party.phase === 'board' && lastStageKey !== 'board') {
+    lastStageKey = 'board';
+  }
+
+  const tileHtml = (t) => {
+    const m = MODE_BY_ID[t.mode] || { emoji: '🎲', name: t.label, color: 'orange' };
+    const done = finished || t.index < party.position;
+    const here = !finished && t.index === party.position;
+    return `<div class="board-tile board-tile--${m.color} ${done ? 'is-done' : ''} ${here ? 'is-here' : ''}" title="Casilla ${t.index}: ${esc(t.label)}">
+      <span class="board-tile__num">${t.index}</span>
+      <span class="board-tile__emoji">${m.emoji}</span>
+      <span class="board-tile__name">${esc(m.name)}</span>
+      ${here ? '<span class="board-tile__token" aria-label="Ficha">🎉</span>' : ''}
+    </div>`;
+  };
+
+  const startHere = !finished && party.position === 0;
+  const track = `
+    <div class="board-track">
+      <div class="board-tile board-tile--start ${startHere ? 'is-here' : ''}">
+        <span class="board-tile__num">0</span>
+        <span class="board-tile__emoji">🏝️</span>
+        <span class="board-tile__name">Salida</span>
+        ${startHere ? '<span class="board-tile__token" aria-label="Ficha">🎉</span>' : ''}
+      </div>
+      ${party.board.map(tileHtml).join('')}
+    </div>`;
+
+  let body = `${renderPartyStrip(party)}`;
+  let controls = '';
+
+  if (finished) {
+    const sorted = sortByScore(s.players);
+    const top = sorted.slice(0, 3);
+    body += `
+      <div class="board-finish pop">
+        <span class="big-emoji">🏆</span>
+        <h2 class="done-title center">¡Fin de la fiesta!</h2>
+        <p class="stage-lead center">Habéis recorrido la isla entera. Esta es la clasificación final de la previa.</p>
+        ${top.length ? `
+        <div class="podium">
+          ${[1, 0, 2].map((pos) => {
+            const p = top[pos];
+            if (!p) return '';
+            return `<div class="podium__spot podium__spot--${pos + 1} pop">
+              <span class="podium__medal">${['🥇', '🥈', '🥉'][pos]}</span>
+              ${avatarHtml(p, 'avatar--xl')}
+              <div class="podium__name">${esc(p.name)}</div>
+              <div class="podium__score">${p.score} pts</div>
+              <div class="podium__base">${pos + 1}º</div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="score-list">
+          ${sorted.map((p, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}"><span class="score-row__pos">${i + 1}</span>${avatarHtml(p, 'avatar--sm')}<span class="score-row__name">${esc(p.name)}</span><b>${p.score}</b></div>`).join('')}
+        </div>` : ''}
+      </div>`;
+    controls = `<button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--pink" type="button" data-host-action="repeat" data-mode="party">🔁 Repetir la fiesta</button>`;
+  } else {
+    body += `
+      ${track}
+      <div class="dice-panel pop">
+        <div class="dice-panel__info">
+          <p class="eyebrow">Casilla ${party.position} de ${party.total}</p>
+          <h2 class="stage-title">Tira el dado y avanza por la isla</h2>
+          <p class="stage-lead">${party.position === 0
+            ? 'Empezáis en la salida. Cada tirada mueve la ficha 1, 2 o 3 casillas y se juega la prueba de la casilla.'
+            : party.lastRoll
+              ? `La última tirada fue un ${party.lastRoll}. Ya habéis superado ${party.position} ${plural(party.position, 'casilla', 'casillas')}.`
+              : 'Tirad el dado para seguir avanzando.'}</p>
+        </div>
+        <button class="dice-btn" type="button" data-host-action="roll" aria-label="Tirar el dado">
+          <span class="dice-btn__face">🎲</span>
+          <span class="dice-btn__label">Tirar dado</span>
+        </button>
+      </div>`;
+    controls = `<button class="btn btn--ghost" type="button" data-host-action="lobby">Salir al lobby</button>`;
+  }
+
+  els.stageTop.innerHTML = `
+    <div class="stage-top__left">
+      <span class="mode-pill mode-pill--orange">🎉 Modo Fiesta</span>
+      <span class="stage-progress">${finished ? 'Isla completada' : `Casilla ${party.position} de ${party.total}`}</span>
+    </div>
+    <div class="stage-top__right">
+      <button class="btn btn--sm btn--ghost" type="button" data-host-action="lobby">${finished ? 'Elegir otro modo' : 'Salir al lobby'}</button>
+    </div>`;
+
+  els.stageBody.innerHTML = body;
+  els.stageControls.innerHTML = controls;
+  els.stageControls.hidden = !controls;
+  els.stageBody.scrollTop = 0;
 }
 
 function introHtml(meta, lead, rules) {
@@ -776,10 +1081,9 @@ function doneStage(s, g, { title, note = '', extra = '' }) {
   if (party) {
     if (party.finished) {
       title = '🏆 Fin de la fiesta';
-      note = 'Siete pruebas, una sola cuadrilla. Esta es la clasificación final de la fiesta.';
+      note = 'Habéis recorrido la isla entera. Esta es la clasificación final de la fiesta.';
     } else {
-      const nextMeta = MODE_BY_ID[party.plan[party.step + 1]];
-      note = note || `Prueba ${party.step + 1} de ${party.total} superada.${nextMeta ? ` Siguiente: ${nextMeta.emoji} ${nextMeta.name}.` : ''}`;
+      note = note || `Casilla ${party.position} de ${party.total} superada. Volved al tablero y tirad el dado para seguir.`;
     }
   }
   const sorted = sortByScore(s.players);

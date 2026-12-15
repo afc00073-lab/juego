@@ -171,32 +171,45 @@ function connectedPlayersOf(room) {
 }
 
 /* ---------------------------------------------------------------- Modo Fiesta */
-// La fiesta encadena varios juegos con rondas cortas. El estado del sub-juego vive en
-// room.game (con su modo real) y room.party solo lleva el plan y el paso actual.
+// La fiesta es un tablero ("La Isla de la Previa"): el anfitrión tira el dado, la ficha
+// avanza 1-3 casillas y se juega el minijuego de la casilla. Al terminar se vuelve al
+// tablero hasta llegar al final. El estado del minijuego vive en room.game; room.party
+// guarda la posición y la fase (board | playing | finished).
 
-const PARTY_PLAN = ['saber', 'quien', 'nunca', 'sido', 'parejas', 'retos', 'foto'];
-const PARTY_OPTS = {
-  saber: { rounds: 4 },
-  quien: { rounds: 4 },
-  nunca: { rounds: 5 },
-  sido: {},
-  parejas: { rounds: 4 },
-  retos: { rounds: 2 },
-  foto: {}
-};
+const PARTY_BOARD = [
+  { mode: 'reflejos', opts: { rounds: 2 }, label: 'Duelo de reflejos' },
+  { mode: 'saber', opts: { rounds: 4 }, label: 'El Saber es Poder' },
+  { mode: 'mentira', opts: { rounds: 3 }, label: 'Mentira piadosa' },
+  { mode: 'quien', opts: { rounds: 4 }, label: '¿Quién es más...?' },
+  { mode: 'impostor', opts: { rounds: 3 }, label: 'El impostor' },
+  { mode: 'nunca', opts: { rounds: 5 }, label: 'Yo nunca' },
+  { mode: 'reflejos', opts: { rounds: 3 }, label: 'Duelo de reflejos' },
+  { mode: 'sido', opts: {}, label: '¿Has sido tú?' },
+  { mode: 'parejas', opts: { rounds: 4 }, label: 'Pareja perfecta' },
+  { mode: 'mentira', opts: { rounds: 3 }, label: 'Mentira piadosa' },
+  { mode: 'retos', opts: { rounds: 2 }, label: 'Retos en pareja' },
+  { mode: 'impostor', opts: { rounds: 3 }, label: 'El impostor' },
+  { mode: 'saber', opts: { rounds: 4 }, label: 'El Saber es Poder' },
+  { mode: 'nunca', opts: { rounds: 4 }, label: 'Yo nunca' },
+  { mode: 'foto', opts: {}, label: 'Dibuja la foto' }
+];
+
+const PARTY_DICE_MAX = 3;
 
 function partyInfo(room) {
   const party = room.party;
   if (!party) return null;
-  const total = party.plan.length;
-  const step = Math.min(party.step, total);
+  const total = PARTY_BOARD.length;
+  const position = Math.min(party.position ?? 0, total);
+  const tile = party.phase === 'playing' && position > 0 ? PARTY_BOARD[position - 1] : null;
   return {
-    step,
+    phase: party.phase, // 'board' | 'playing' | 'finished'
+    position,
     total,
-    plan: party.plan,
-    currentMode: party.plan[step] ?? null,
-    isLast: step >= total - 1,
-    finished: step >= total
+    lastRoll: party.lastRoll ?? null,
+    board: PARTY_BOARD.map((t, i) => ({ index: i + 1, mode: t.mode, label: t.label })),
+    currentTile: tile ? { index: position, mode: tile.mode, label: tile.label } : null,
+    finished: party.phase === 'finished'
   };
 }
 
@@ -207,26 +220,29 @@ function launchGame(room, mode, opts) {
   const game = mod.create(room, opts || {});
   room.game = game;
   mod.start(game, room, ctx);
+  broadcast(room);
 }
 
-function startPartyStep(room) {
-  const mode = room.party?.plan[room.party.step];
-  if (!mode) throw new Error('La fiesta ya ha terminado');
-  launchGame(room, mode, PARTY_OPTS[mode] || {});
+/** Tira el dado del tablero y lanza el minijuego de la casilla. */
+function rollParty(room) {
+  const party = room.party;
+  if (!party || party.phase !== 'board' || room.game) return;
+  const roll = 1 + Math.floor(Math.random() * PARTY_DICE_MAX);
+  party.lastRoll = roll;
+  party.position = Math.min((party.position ?? 0) + roll, PARTY_BOARD.length);
+  const tile = PARTY_BOARD[party.position - 1];
+  party.phase = 'playing';
+  launchGame(room, tile.mode, tile.opts || {});
 }
 
+/** Vuelve al tablero (o marca la fiesta como terminada si ya estaba en la última casilla). */
 function advanceParty(room) {
   const party = room.party;
   if (!party) return;
-  if (party.step + 1 >= party.plan.length) {
-    // Fin de la fiesta: se conserva la última pantalla para enseñar la clasificación final.
-    party.step = party.plan.length;
-    ctx.setTimer(room, 0);
-    broadcast(room);
-    return;
-  }
-  party.step += 1;
-  startPartyStep(room);
+  ctx.setTimer(room, 0);
+  room.game = null;
+  party.phase = (party.position ?? 0) >= PARTY_BOARD.length ? 'finished' : 'board';
+  broadcast(room);
 }
 
 function validOrigin(origin) {
@@ -345,7 +361,7 @@ io.on('connection', (socket) => {
     if (!room) return;
     if (room.game) return;
     if (payload.spicy !== undefined) room.settings.spicy = normalizeSpicy(payload.spicy);
-    if (payload.rounds !== undefined) room.settings.rounds = clampInt(payload.rounds, 3, 12, room.settings.rounds);
+    if (payload.rounds !== undefined) room.settings.rounds = clampInt(payload.rounds, 3, 20, room.settings.rounds);
     room.lastActivity = Date.now();
     broadcast(room);
   });
@@ -362,9 +378,9 @@ io.on('connection', (socket) => {
     }
     try {
       if (isParty) {
-        room.party = { plan: [...PARTY_PLAN], step: 0 };
+        room.party = { phase: 'board', position: 0, lastRoll: null };
         room.game = null;
-        startPartyStep(room);
+        broadcast(room);
       } else {
         room.party = null;
         launchGame(room, payload.mode, {});
@@ -382,11 +398,17 @@ io.on('connection', (socket) => {
   socket.on('host:action', (payload = {}) => {
     if (socket.data.role !== 'host') return;
     const room = rooms.get(socket.data.code);
-    if (!room?.game) return;
-    const mod = games[room.game.mode];
+    if (!room) return;
     room.lastActivity = Date.now();
     try {
-      // En Modo Fiesta, "next" sobre una prueba terminada pasa a la siguiente.
+      // Tablero del Modo Fiesta: tirar el dado no necesita ningún minijuego activo.
+      if (payload.type === 'roll') {
+        rollParty(room);
+        return;
+      }
+      if (!room.game) return;
+      const mod = games[room.game.mode];
+      // En Modo Fiesta, "next" sobre una prueba terminada vuelve al tablero.
       const partyTurn = payload.type === 'next' && room.party && (
         room.game.phase === 'done' ||
         (room.game.mode === 'foto' && room.game.phase === 'reveal')
