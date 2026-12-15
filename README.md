@@ -2,38 +2,45 @@
 
 El portátil pone **el show**. Los móviles ponen **las respuestas**.
 
-Un juego de fiesta para jugar en grupo sin instalar nada: el anfitrión abre la pantalla en el portátil (o la tele), los demás entran desde el móvil escaneando un **código QR** o con un **código de 4 letras**, se montan su personaje (nombre + avatar con cámara, filtros y emojis) y se juega. Nueve modos, contenido en español y niveles *Suave* / *Atrevido*.
+Un juego de fiesta para jugar en grupo sin instalar nada: el anfitrión abre la pantalla en el portátil (o la tele), los demás entran desde el móvil escaneando un **código QR** o con un **código de 4 letras**, se montan su personaje (nombre + avatar con cámara, filtros y emojis) y se juega. **Doce modos**, introducciones de audio, contenido en español y niveles *Suave* / *Atrevido*.
 
 ## Modos de juego
 
 | Modo | Qué es | Puntos |
 | --- | --- | --- |
-| 🎉 **Modo Fiesta** | El modo isla: encadena siete pruebas con rondas cortas — trivial, ¿Quién es más?, Yo nunca, ¿Has sido tú?, Pareja perfecta, Retos en pareja y Dibuja la foto — y los puntos se acumulan hasta la clasificación final. | Suma lo de cada prueba |
+| 🎉 **Modo Fiesta** | La isla de la previa: un tablero de **15 casillas** con minijuegos de todo tipo. El anfitrión tira el dado (1-3), la ficha avanza y se juega la prueba de la casilla: reflejos, trivial, mentira piadosa, impostor, yo nunca, confesiones, parejas, retos y fotos. Al terminar se vuelve al tablero hasta la clasificación final. | Suma lo de cada prueba |
 | 🧠 **El Saber es Poder** | Trivial en directo: la pregunta sale en el portátil, se responde en el móvil y cuenta la velocidad. Con explicación de cada respuesta. | +600 por acierto + hasta +400 por velocidad |
 | 👉 **¿Quién es más...?** | Votación secreta: «¿Quién es más probable que...?». Se revela el reparto de votos con avatares. | +120 al más votado, +80 si coincides con la mayoría |
 | 🕵️ **¿Has sido tú?** | Confesiones anónimas: todos escriben una, se leen sin autor y hay que adivinar quién la escribió. | +150 si aciertas el autor, +100 si nadie te pilla |
 | 🙈 **Yo nunca** | Sale una frase «Yo nunca he...» y cada uno elige en secreto «Yo sí» o «Yo nunca». La mayoría puntúa y los valientes cobran extra. | +120 a la mayoría, +80 extra a los «sí» si gana «nunca», +100 a todos si hay empate |
 | 💘 **Pareja perfecta** | Se forman parejas al azar (trío si sobra alguien). Uno responde lo que él mismo elegiría y el otro intenta adivinar qué contestará su pareja; los roles rotan. | +150 para cada uno por cada acierto |
 | 🎭 **Retos en pareja** | Parejas al azar y un reto disparatado que actuar en directo. El resto vota en el móvil 🔥 Épico o 😐 Meh. | +200 cada uno si es épico, +80 por el esfuerzo |
+| 🕵️‍♂️ **El impostor** | Todos conocen la palabra secreta menos uno. Cada uno escribe una pista, se leen en voz alta y el grupo vota al infiltrado. | +250 por pillar al impostor, +400 si escapa |
+| 🤥 **Mentira piadosa** | Sale un dato curioso y cada uno inventa una respuesta falsa creíble. Se mezclan con la verdad y hay que votar cuál es real. | +300 por acertar la verdad, +150 por cada voto en tu mentira |
+| ⚡ **Duelo de reflejos** | La pantalla se pone en rojo y nadie puede tocar. Cuando llega la señal, todos tocan su móvil lo más rápido posible. El que se precipita se queda a cero. | Podio +400 / +250 / +150, +60 por participar |
 | 💬 **Preguntas para conocerse** | Charla en voz alta: una pregunta por persona, dos vueltas, tres niveles (ligera, profunda, picante). Sin puntos y sin prisa. | — |
 | 🎨 **Dibuja la foto** | Selfie con reto secreto y filtro (¡o deformación facial!); las fotos se reparten en círculo y cada uno dibuja encima de la de otra persona. El grupo vota. | +300 al dibujo más votado, +100 por participar |
 
 Los puntos **se acumulan entre modos** (liga de la noche). La pantalla del anfitrión permite repetir modo o volver al lobby.
 
-### Modo Fiesta, paso a paso
+### Modo Fiesta: el tablero, paso a paso
 
-1. 🧠 **El Saber es Poder** — 4 preguntas.
-2. 👉 **¿Quién es más...?** — 4 rondas.
-3. 🙈 **Yo nunca** — 5 frases.
-4. 🕵️ **¿Has sido tú?** — una confesión por persona.
-5. 💘 **Pareja perfecta** — 4 preguntas.
-6. 🎭 **Retos en pareja** — 2 retos en directo.
-7. 🎨 **Dibuja la foto** — selfie, dibujo encima y votación.
+La fiesta es **«La Isla de la Previa»**: un tablero de 15 casillas con un minijuego en cada una.
 
-Al terminar cada prueba el anfitrión pulsa «Siguiente prueba →»; al acabar las siete aparece la clasificación final con todos los puntos sumados. Se puede salir al lobby en cualquier momento.
+1. 🎲 El anfitrión tira el dado desde la pantalla. La ficha avanza **1, 2 o 3 casillas** (sale de la salida en la casilla 0).
+2. 🧩 Se juega la prueba de la casilla con su motor normal: reflejos, trivial, mentira piadosa, ¿Quién es más?, impostor, yo nunca, confesiones, parejas, retos o fotos.
+3. 🎉 Al terminar, el anfitrión vuelve al tablero y tira otra vez. Los puntos se acumulan.
+4. 🏆 Al superar la casilla 15 aparece la clasificación final de la isla. Se puede salir al lobby en cualquier momento.
+
+El recorrido mezcla **11 motores** en 15 casillas: `reflejos`, `saber`, `mentira`, `quien`, `impostor`, `nunca`, `reflejos`, `sido`, `parejas`, `mentira`, `retos`, `impostor`, `saber`, `nunca` y `foto`.
+
+### Introducciones de audio
+
+Cada modo tiene una **introducción hablada** en español (voz del navegador) con un pequeño jingle. La lanza la pantalla del anfitrión al empezar cada modo o al entrar en una casilla del tablero. El botón **🔊 Audio** de la cabecera lo silencia o lo vuelve a activar, y la preferencia se guarda en el navegador.
 
 ### Extras
 
+- **Rondas de 3 a 20** en los modos principales (trivial, ¿quién es más?, yo nunca, pareja perfecta), con botones rápidos de 3, 5, 8, 12, 16 y 20.
 - **Estudio de personaje**: avatar con emoji + fondo, o foto de cámara / archivo con filtros de color y de deformación facial (bigote, gafas, corona, fiesta, caos, vintage, fuego, pez, cabezón, bizco, cachetón, ondas, remolino, espejito, enanito, estirado, marciano) y emojis pegados que se arrastran, escalan y se quitan. Se puede editar también desde el lobby.
 - **Fotos cuadradas** en modo selfie y **lienzo de dibujo** (colores, grosores, deshacer, limpiar) que exporta la foto intervenida.
 - **Reacciones**: el móvil lanza emojis flotantes a la pantalla del anfitrión.
@@ -80,7 +87,7 @@ Variables de entorno opcionales:
 ```
 server.js               Express + Socket.IO: salas, roles, reconexión, QR y cableado de juegos
 lib/
-  content.js            Barajas: trivia, quién es más, confesiones, conocer, retos y textos de modos
+  content.js            Barajas: trivia, quién es más, confesiones, impostor, mentiras, conocer, retos y textos de modos
   media.js              Almacén de imágenes en memoria con validación de tipo y tamaño
   util.js               Códigos, limpieza de texto, normalización
   games/                Un motor por modo (create/start/hostAction/playerAction/hostState/playerState)
@@ -91,7 +98,8 @@ public/
   css/                  base, landing, host, play
   js/
     shared.js           Conexión, avatares, temporizador, confeti, reacciones, almacenamiento
-    host.js             Render del lobby y de los escenarios (incluido Modo Fiesta)
+    host.js             Render del lobby, de los escenarios y del tablero de la fiesta
+    intro-audio.js      Introducciones habladas y jingles (speechSynthesis + Web Audio)
     play.js             Render de las vistas del móvil y envío de acciones
     photo-lab.js        Cámara + filtros de color y deformaciones + emojis (canvas)
     draw-pad.js         Lienzo sobre foto (canvas)
@@ -102,8 +110,8 @@ test/smoke.mjs          Prueba de humo de servidor de todos los modos y del Modo
 
 - **Anfitrión** (`role: host`): recibe `host:state` con la sala completa y el estado del juego; envía `host:create`, `host:rejoin`, `host:settings`, `host:start`, `host:action` (`{type:'next'}`), `host:lobby`, `host:kick`, `host:close`.
 - **Jugador** (`role: player`): recibe `player:state` con su vista (nunca ve lo que no le toca: el autor de una confesión solo se revela al votar; los demás no ven tu texto hasta que se lee); envía `lobby:join`, `lobby:update`, `game:action` y `reaction`.
-- Las acciones de juego son genéricas: `saber` → `answer`; `quien` → `vote`; `sido` → `submit` / `guess`; `conocer` → `done`; `foto` → `photo` / `drawing` / `vote`; `nunca` → `vote` (`si` / `nunca`); `parejas` → `answer` (`a` / `b`); `retos` → `vote` (`epic` / `meh`).
-- El **Modo Fiesta** se activa con `host:start {mode:'party'}`: el servidor guarda el plan de pruebas en `room.party` y lanza cada sub-juego con su motor normal. Cuando el sub-juego termina, `host:action {type:'next'}` pasa al siguiente; el estado enviado incluye `party` (`step`, `total`, `plan`, `currentMode`, `isLast`, `finished`).
+- Las acciones de juego son genéricas: `saber` → `answer`; `quien` → `vote`; `sido` → `submit` / `guess`; `conocer` → `done`; `foto` → `photo` / `drawing` / `vote`; `nunca` → `vote` (`si` / `nunca`); `parejas` → `answer` (`a` / `b`); `retos` → `vote` (`epic` / `meh`); `impostor` → `clue` / `vote`; `mentira` → `lie` / `vote`; `reflejos` → `tap`.
+- El **Modo Fiesta** se activa con `host:start {mode:'party'}`: la sala entra en fase `board` con la ficha en la salida. El anfitrión envía `host:action {type:'roll'}` para tirar el dado y lanzar el minijuego de la casilla. Cuando el sub-juego termina, `host:action {type:'next'}` vuelve al tablero (o marca la fiesta como terminada si era la última casilla). El estado enviado incluye `party` (`phase`, `position`, `total`, `board`, `currentTile`, `lastRoll`, `finished`).
 - Los temporizadores viven en el servidor; el cliente solo pinta la cuenta atrás con `endsAt` y `serverNow`.
 - Cada ronda avanza sola cuando todos los jugadores **conectados** han actuado o cuando vence el tiempo; el anfitrión puede forzar el avance con «Revelar ya» / «Siguiente».
 
