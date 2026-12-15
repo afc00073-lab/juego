@@ -41,6 +41,7 @@ npm install
 npm start          # http://localhost:3000
 ```
 
+- En Windows también puedes hacer **doble clic en `iniciar.cmd`**: arranca el servidor en una ventana minimizada (si no estaba ya corriendo) y abre `/host` en el navegador.
 - `npm run dev` reinicia solo al guardar cambios.
 - `npm test` arranca un servidor de prueba en el puerto 3199 y recorre los cinco modos con un anfitrión y dos jugadores (prueba de humo, sin dependencias externas más allá de `socket.io-client` de desarrollo).
 
