@@ -2,23 +2,39 @@
 
 El portátil pone **el show**. Los móviles ponen **las respuestas**.
 
-Un juego de fiesta para jugar en grupo sin instalar nada: el anfitrión abre la pantalla en el portátil (o la tele), los demás entran desde el móvil escaneando un **código QR** o con un **código de 4 letras**, se montan su personaje (nombre + avatar con cámara, filtros y emojis) y se juega. Cinco modos, contenido en español y niveles *Suave* / *Atrevido*.
+Un juego de fiesta para jugar en grupo sin instalar nada: el anfitrión abre la pantalla en el portátil (o la tele), los demás entran desde el móvil escaneando un **código QR** o con un **código de 4 letras**, se montan su personaje (nombre + avatar con cámara, filtros y emojis) y se juega. Nueve modos, contenido en español y niveles *Suave* / *Atrevido*.
 
 ## Modos de juego
 
 | Modo | Qué es | Puntos |
 | --- | --- | --- |
+| 🎉 **Modo Fiesta** | El modo isla: encadena siete pruebas con rondas cortas — trivial, ¿Quién es más?, Yo nunca, ¿Has sido tú?, Pareja perfecta, Retos en pareja y Dibuja la foto — y los puntos se acumulan hasta la clasificación final. | Suma lo de cada prueba |
 | 🧠 **El Saber es Poder** | Trivial en directo: la pregunta sale en el portátil, se responde en el móvil y cuenta la velocidad. Con explicación de cada respuesta. | +600 por acierto + hasta +400 por velocidad |
 | 👉 **¿Quién es más...?** | Votación secreta: «¿Quién es más probable que...?». Se revela el reparto de votos con avatares. | +120 al más votado, +80 si coincides con la mayoría |
 | 🕵️ **¿Has sido tú?** | Confesiones anónimas: todos escriben una, se leen sin autor y hay que adivinar quién la escribió. | +150 si aciertas el autor, +100 si nadie te pilla |
+| 🙈 **Yo nunca** | Sale una frase «Yo nunca he...» y cada uno elige en secreto «Yo sí» o «Yo nunca». La mayoría puntúa y los valientes cobran extra. | +120 a la mayoría, +80 extra a los «sí» si gana «nunca», +100 a todos si hay empate |
+| 💘 **Pareja perfecta** | Se forman parejas al azar (trío si sobra alguien). Uno responde lo que él mismo elegiría y el otro intenta adivinar qué contestará su pareja; los roles rotan. | +150 para cada uno por cada acierto |
+| 🎭 **Retos en pareja** | Parejas al azar y un reto disparatado que actuar en directo. El resto vota en el móvil 🔥 Épico o 😐 Meh. | +200 cada uno si es épico, +80 por el esfuerzo |
 | 💬 **Preguntas para conocerse** | Charla en voz alta: una pregunta por persona, dos vueltas, tres niveles (ligera, profunda, picante). Sin puntos y sin prisa. | — |
-| 🎨 **Dibuja la foto** | Selfie con reto secreto y filtro; las fotos se reparten en círculo y cada uno dibuja encima de la de otra persona. El grupo vota. | +300 al dibujo más votado, +100 por participar |
+| 🎨 **Dibuja la foto** | Selfie con reto secreto y filtro (¡o deformación facial!); las fotos se reparten en círculo y cada uno dibuja encima de la de otra persona. El grupo vota. | +300 al dibujo más votado, +100 por participar |
 
 Los puntos **se acumulan entre modos** (liga de la noche). La pantalla del anfitrión permite repetir modo o volver al lobby.
 
+### Modo Fiesta, paso a paso
+
+1. 🧠 **El Saber es Poder** — 4 preguntas.
+2. 👉 **¿Quién es más...?** — 4 rondas.
+3. 🙈 **Yo nunca** — 5 frases.
+4. 🕵️ **¿Has sido tú?** — una confesión por persona.
+5. 💘 **Pareja perfecta** — 4 preguntas.
+6. 🎭 **Retos en pareja** — 2 retos en directo.
+7. 🎨 **Dibuja la foto** — selfie, dibujo encima y votación.
+
+Al terminar cada prueba el anfitrión pulsa «Siguiente prueba →»; al acabar las siete aparece la clasificación final con todos los puntos sumados. Se puede salir al lobby en cualquier momento.
+
 ### Extras
 
-- **Estudio de personaje**: avatar con emoji + fondo, o foto de cámara / archivo con filtros (bigote, gafas, corona, fiesta, caos, vintage, fuego) y emojis pegados que se arrastran, escalan y se quitan. Se puede editar también desde el lobby.
+- **Estudio de personaje**: avatar con emoji + fondo, o foto de cámara / archivo con filtros de color y de deformación facial (bigote, gafas, corona, fiesta, caos, vintage, fuego, pez, cabezón, bizco, cachetón, ondas, remolino, espejito, enanito, estirado, marciano) y emojis pegados que se arrastran, escalan y se quitan. Se puede editar también desde el lobby.
 - **Fotos cuadradas** en modo selfie y **lienzo de dibujo** (colores, grosores, deshacer, limpiar) que exporta la foto intervenida.
 - **Reacciones**: el móvil lanza emojis flotantes a la pantalla del anfitrión.
 - **Reconexión**: si un móvil se bloquea o se cae la wifi, vuelve a su sitio con su nombre, avatar y puntos.
@@ -50,7 +66,7 @@ npm start                                              # servidor en el puerto 3
 
 Abre `https://<maquina>.<tailnet>.ts.net/host` en el portátil: el QR apuntará ahí. Para apagar el acceso público: `tailscale funnel --https=443 off`.
 
-- `npm run dev` reinicia solo al guardar cambios; `npm test` prueba los cinco modos en el puerto 3199.
+- `npm run dev` reinicia solo al guardar cambios; `npm test` recorre todos los modos (incluido el Modo Fiesta) en el puerto 3199.
 
 Variables de entorno opcionales:
 
@@ -75,18 +91,19 @@ public/
   css/                  base, landing, host, play
   js/
     shared.js           Conexión, avatares, temporizador, confeti, reacciones, almacenamiento
-    host.js             Render del lobby y de los cinco escenarios
+    host.js             Render del lobby y de los escenarios (incluido Modo Fiesta)
     play.js             Render de las vistas del móvil y envío de acciones
-    photo-lab.js        Cámara + filtros + emojis (canvas)
+    photo-lab.js        Cámara + filtros de color y deformaciones + emojis (canvas)
     draw-pad.js         Lienzo sobre foto (canvas)
-test/smoke.mjs          Prueba de humo de servidor de los cinco modos
+test/smoke.mjs          Prueba de humo de servidor de todos los modos y del Modo Fiesta
 ```
 
 ### Modelo de comunicación
 
 - **Anfitrión** (`role: host`): recibe `host:state` con la sala completa y el estado del juego; envía `host:create`, `host:rejoin`, `host:settings`, `host:start`, `host:action` (`{type:'next'}`), `host:lobby`, `host:kick`, `host:close`.
 - **Jugador** (`role: player`): recibe `player:state` con su vista (nunca ve lo que no le toca: el autor de una confesión solo se revela al votar; los demás no ven tu texto hasta que se lee); envía `lobby:join`, `lobby:update`, `game:action` y `reaction`.
-- Las acciones de juego son genéricas: `saber` → `answer`; `quien` → `vote`; `sido` → `submit` / `guess`; `conocer` → `done`; `foto` → `photo` / `drawing` / `vote`.
+- Las acciones de juego son genéricas: `saber` → `answer`; `quien` → `vote`; `sido` → `submit` / `guess`; `conocer` → `done`; `foto` → `photo` / `drawing` / `vote`; `nunca` → `vote` (`si` / `nunca`); `parejas` → `answer` (`a` / `b`); `retos` → `vote` (`epic` / `meh`).
+- El **Modo Fiesta** se activa con `host:start {mode:'party'}`: el servidor guarda el plan de pruebas en `room.party` y lanza cada sub-juego con su motor normal. Cuando el sub-juego termina, `host:action {type:'next'}` pasa al siguiente; el estado enviado incluye `party` (`step`, `total`, `plan`, `currentMode`, `isLast`, `finished`).
 - Los temporizadores viven en el servidor; el cliente solo pinta la cuenta atrás con `endsAt` y `serverNow`.
 - Cada ronda avanza sola cuando todos los jugadores **conectados** han actuado o cuando vence el tiempo; el anfitrión puede forzar el avance con «Revelar ya» / «Siguiente».
 
