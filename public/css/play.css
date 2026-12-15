@@ -1491,16 +1491,68 @@ body.play {
 
 body.editor-open {
   overflow: hidden;
+  touch-action: none;
 }
 
-.editor-panel {
-  max-height: 92dvh;
-  overflow-y: auto;
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 2, 10, 0.84);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.modal__panel {
+  position: relative;
+  z-index: 1;
   width: min(94vw, 470px);
+  max-height: calc(100dvh - 24px);
+  max-height: calc(100svh - 24px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 22px 18px 20px;
+  display: flex;
+  flex-direction: column;
   align-items: stretch;
-  text-align: left;
   gap: 13px;
-  padding: 24px 18px;
+  text-align: left;
+  background: linear-gradient(160deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line-strong);
+  border-radius: 26px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+}
+
+.modal__close {
+  position: sticky;
+  top: 0;
+  align-self: flex-end;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  margin: -10px -8px -14px 0;
+  border-radius: 50%;
+  background: rgba(248, 242, 230, 0.1);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--cream);
+  display: grid;
+  place-items: center;
+  flex: none;
 }
 
 .editor-panel h2 {
@@ -1512,12 +1564,24 @@ body.editor-open {
   text-align: center;
 }
 
+.editor-panel .field {
+  flex: none;
+}
+
 .editor-lab {
   border-radius: 16px;
+  flex: none;
+}
+
+/* En el modal la vista previa se limita para que quepan los controles y la página se pueda deslizar. */
+.editor-panel .lab__stage {
+  width: min(100%, 34dvh);
+  align-self: center;
 }
 
 .editor-panel .btn--block {
   margin-top: 2px;
+  flex: none;
 }
 
 /* ---------------------------------------------------------------- Móvil pequeño */
@@ -1526,6 +1590,16 @@ body.editor-open {
   .play-shell {
     padding-left: 12px;
     padding-right: 12px;
+  }
+  .modal {
+    padding: 8px;
+  }
+  .modal__panel {
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    max-height: calc(100svh - 16px);
+    padding: 18px 14px 16px;
+    border-radius: 22px;
   }
   .people-grid {
     gap: 6px;

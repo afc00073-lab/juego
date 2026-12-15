@@ -977,11 +977,11 @@ function openEditor() {
   $('#editor-modal').hidden = false;
   document.body.classList.add('editor-open');
   editorLab?.destroy();
+  const canCamera = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   editorLab = new PhotoLab($('#editor-lab'), {
     size: 512,
-    mode: 'emoji',
-    showSave: false,
-    initialImage: draft.avatar?.startsWith('data:image/') ? draft.avatar : null
+    mode: canCamera ? 'camera' : 'emoji',
+    showSave: false
   });
 }
 

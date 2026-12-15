@@ -93,6 +93,7 @@ export class PhotoLab {
     this.selected = -1;
     this.stream = null;
     this.video = null;
+    this.cameraToken = 0;
     this.img = null;
     this.frozen = null;
     this.drag = null;
@@ -272,6 +273,7 @@ export class PhotoLab {
       this.mode = 'camera';
       this.frozen = null;
       this.startCamera();
+      if (this.stream) this.loop();
     } else if (mode === 'upload') {
       this.mode = 'upload';
       this.stopCamera();
@@ -293,8 +295,6 @@ export class PhotoLab {
     });
     const emojiPanel = this.container.querySelector('[data-emoji-panel]');
     if (emojiPanel) emojiPanel.hidden = this.mode !== 'emoji';
-    const stickerSection = this.container.querySelector('[data-sticker-section]');
-    if (stickerSection) stickerSection.hidden = this.mode === 'emoji';
     const actions = this.container.querySelector('.lab__camera-actions');
     if (actions) actions.hidden = this.mode === 'emoji';
     const shoot = this.container.querySelector('[data-shoot]');
@@ -306,34 +306,59 @@ export class PhotoLab {
   async startCamera() {
     if (this.stream) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.showError('Este navegador no deja usar la cámara. Usa la pestaña “Foto”.');
+      this.showError('Este navegador no deja usar la cámara aquí (hace falta abrir la página con HTTPS). Usa la pestaña “Foto” para subir una imagen.');
       return;
     }
+    const token = ++this.cameraToken;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } },
         audio: false
       });
+      // Si mientras pedían permiso cambiaron de pestaña o cerraron el editor, soltamos la cámara.
+      if (token !== this.cameraToken || this.mode !== 'camera') {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      this.stream = stream;
       const video = document.createElement('video');
       video.muted = true;
+      video.defaultMuted = true;
       video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
       video.autoplay = true;
-      video.srcObject = this.stream;
-      await video.play();
+      video.srcObject = stream;
+      // En iOS/Safari el vídeo debe estar en el DOM (aunque sea invisible) para que el canvas reciba fotogramas.
+      video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
+      document.body.appendChild(video);
       this.video = video;
+      try { await video.play(); } catch { /* si el móvil exige un toque, el bucle pinta igual cuando lleguen fotogramas */ }
+      if (token !== this.cameraToken || this.mode !== 'camera') return;
       this.showError('');
       this.loop();
-    } catch {
-      this.showError('No pudimos abrir la cámara. Revisa el permiso o usa “Foto” para subir una.');
+      this.render();
+    } catch (err) {
+      if (token !== this.cameraToken) return;
+      const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+      this.showError(denied
+        ? 'No diste permiso a la cámara. Actívalo en el navegador o usa la pestaña “Foto” para subir una.'
+        : 'No pudimos abrir la cámara. Revisa el permiso o usa “Foto” para subir una.');
     }
   }
 
   stopCamera() {
+    this.cameraToken += 1;
     cancelAnimationFrame(this.raf);
     if (this.stream) {
       for (const track of this.stream.getTracks()) track.stop();
     }
     this.stream = null;
+    if (this.video) {
+      try { this.video.pause(); } catch { /* nada */ }
+      this.video.srcObject = null;
+      this.video.remove?.();
+    }
     this.video = null;
   }
 
@@ -367,6 +392,7 @@ export class PhotoLab {
   retake() {
     this.frozen = null;
     this.syncTabs();
+    if (this.mode === 'camera' && this.stream) this.loop();
     this.render();
   }
 
@@ -410,7 +436,6 @@ export class PhotoLab {
   }
 
   onPointerDown(event) {
-    if (this.mode === 'emoji') return;
     const p = this.pointer(event);
     let hit = -1;
     for (let i = this.stickers.length - 1; i >= 0; i--) {
@@ -469,6 +494,7 @@ export class PhotoLab {
     ctx.fillRect(0, 0, S, S);
 
     if (this.mode === 'emoji') {
+      ctx.filter = this.look.filter;
       drawGradient(ctx, this.emojiBg, S);
       ctx.save();
       ctx.font = `${S * 0.56}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
@@ -476,6 +502,8 @@ export class PhotoLab {
       ctx.textBaseline = 'middle';
       ctx.fillText(this.emoji, S * 0.5, S * 0.54);
       ctx.restore();
+      ctx.filter = 'none';
+      for (const d of this.look.deco) this.drawEmoji(d.char, d.x, d.y, d.size, false);
     } else {
       const source = this.frozen || (this.mode === 'camera' ? this.video : this.img);
       const ready = this.frozen
