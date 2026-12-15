@@ -32,18 +32,25 @@ Los puntos **se acumulan entre modos** (liga de la noche). La pantalla del anfit
 4. Cuando hay al menos 2 conectados, el anfitrión elige nivel de picante, rondas y modo, y pulsa **Empezar**.
 5. Las preguntas, votaciones y resultados salen en la pantalla grande; se responde desde el móvil.
 
-## Arrancarla en tu portátil
+## Arrancarla (siempre con Tailscale)
 
-Requisitos: **Node.js 20+** (probado con Node 26) y, si quieres jugar con gente que no está en tu red, **Tailscale** con Funnel.
+Requisitos: **Node.js 20+** y **Tailscale** con Funnel habilitado. Se juega siempre por la URL HTTPS de Tailscale: es lo que permite usar la cámara del móvil y que entren desde cualquier red.
 
-```bash
+1. **Doble clic en `iniciar.cmd`** (Windows): arranca el servidor si no está corriendo, activa `tailscale funnel --bg 3000` y abre `/host` en la URL pública `https://<maquina>.<tailnet>.ts.net/host`.
+2. En el móvil, escanea el QR de la pantalla y monta tu personaje. Listo.
+
+A mano (equivalente):
+
+```powershell
 npm install
-npm start          # http://localhost:3000
+npm start                                              # servidor en el puerto 3000
+& "C:\Program Files\Tailscale\tailscale.exe" funnel --bg 3000
+& "C:\Program Files\Tailscale\tailscale.exe" funnel status   # muestra la URL pública
 ```
 
-- En Windows también puedes hacer **doble clic en `iniciar.cmd`**: arranca el servidor en una ventana minimizada (si no estaba ya corriendo) y abre `/host` en el navegador.
-- `npm run dev` reinicia solo al guardar cambios.
-- `npm test` arranca un servidor de prueba en el puerto 3199 y recorre los cinco modos con un anfitrión y dos jugadores (prueba de humo, sin dependencias externas más allá de `socket.io-client` de desarrollo).
+Abre `https://<maquina>.<tailnet>.ts.net/host` en el portátil: el QR apuntará ahí. Para apagar el acceso público: `tailscale funnel --https=443 off`.
+
+- `npm run dev` reinicia solo al guardar cambios; `npm test` prueba los cinco modos en el puerto 3199.
 
 Variables de entorno opcionales:
 
@@ -51,29 +58,6 @@ Variables de entorno opcionales:
 | --- | --- |
 | `PORT` | Puerto local (por defecto `3000`). |
 | `PUBLIC_URL` | Fuerza la URL pública que se codifica en el QR (p. ej. `https://mi-sala.tailXXXX.ts.net`). Si no se define, se usa el origen desde el que el anfitrión abrió `/host`. |
-
-## Exponerla con Tailscale (para que entren móviles de cualquier red)
-
-Con el servidor arrancado (`npm start`) y Tailscale conectado:
-
-```powershell
-& "C:\Program Files\Tailscale\tailscale.exe" funnel --bg 3000
-& "C:\Program Files\Tailscale\tailscale.exe" funnel status
-```
-
-Funnel imprime una URL `https://<maquina>.<tailnet>.ts.net/` y la deja disponible en internet con HTTPS. Abre esa URL + `/host` en el portátil: el QR ya apuntará ahí. El certificado HTTPS es necesario para que los navegadores dejen usar la cámara desde el móvil.
-
-Para apagarlo:
-
-```powershell
-& "C:\Program Files\Tailscale\tailscale.exe" funnel --https=443 off
-```
-
-Alternativas:
-
-- **Solo tu tailnet** (gente con Tailscale instalado, sin abrir nada a internet): `tailscale serve --bg 3000`.
-- **Misma wifi, sin Tailscale**: `npm start` y entra desde los móviles a `http://IP-DEL-PORTATIL:3000` (la cámara solo funcionará en `localhost` o HTTPS; en el resto se puede usar la pestaña «Foto»).
-- **Despliegue en la nube**: es un servidor Node con Socket.IO y estado en memoria, así que sirve cualquier plataforma que ejecute `npm start` con un solo proceso y soporte WebSockets (Railway, Render, Fly.io, un VPS…). Si hay proxy inverso, activa el *sticky session* o WebSockets directos y define `PUBLIC_URL` con tu dominio. Ojo: el estado (salas, puntos, fotos) vive en memoria y se pierde al reiniciar.
 
 ## Cómo está montado
 
@@ -112,7 +96,7 @@ test/smoke.mjs          Prueba de humo de servidor de los cinco modos
 - Las imágenes se referencian por URL corta `/m/<sala>/<id>` y se validan por tipo MIME, firma mágica y tamaño máximo. Solo se aceptan JPEG, PNG y WebP.
 - El texto de usuarios se limpia (longitud máxima, caracteres de control fuera) y se escapa siempre al pintarlo.
 - La sala del anfitrión se protege con una `hostKey` aleatoria guardada en su navegador; los jugadores se identifican con un id local del móvil.
-- La cámara solo se activa cuando el jugador abre la pestaña «Cámara» del estudio de personaje o la selfie; el permiso lo pide el navegador y se puede usar «Foto» en su lugar.
+- La cámara solo se activa cuando el jugador abre el editor de personaje (pestaña «Cámara») o la selfie; el permiso lo pide el navegador y se puede usar «Foto» o «Emoji» en su lugar.
 
 ## Contenido y tono
 
