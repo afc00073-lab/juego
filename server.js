@@ -81,6 +81,7 @@ function newRoom() {
     players: new Map(), // playerId -> player
     settings: { spicy: 'suave', rounds: 8 },
     game: null,
+    party: null, // { plan: string[], step: number } mientras dura el Modo Fiesta
     timer: null,
     joinUrl: '',
     qr: ''
@@ -111,7 +112,8 @@ function hostState(room) {
     settings: room.settings,
     serverNow: Date.now(),
     players: [...room.players.values()].map(publicPlayer),
-    game: room.game && mod ? mod.hostState(room.game, room) : null
+    game: room.game && mod ? mod.hostState(room.game, room) : null,
+    party: partyInfo(room)
   };
 }
 
@@ -124,7 +126,8 @@ function playerState(room, player) {
     serverNow: Date.now(),
     you: { id: player.id, name: player.name, avatar: player.avatar, score: player.score },
     players: [...room.players.values()].map(publicPlayer),
-    game: room.game && mod ? mod.playerState(room.game, room, player) : null
+    game: room.game && mod ? mod.playerState(room.game, room, player) : null,
+    party: partyInfo(room)
   };
 }
 
@@ -165,6 +168,65 @@ const ctx = {
 
 function connectedPlayersOf(room) {
   return [...room.players.values()].filter((p) => p.connected);
+}
+
+/* ---------------------------------------------------------------- Modo Fiesta */
+// La fiesta encadena varios juegos con rondas cortas. El estado del sub-juego vive en
+// room.game (con su modo real) y room.party solo lleva el plan y el paso actual.
+
+const PARTY_PLAN = ['saber', 'quien', 'nunca', 'sido', 'parejas', 'retos', 'foto'];
+const PARTY_OPTS = {
+  saber: { rounds: 4 },
+  quien: { rounds: 4 },
+  nunca: { rounds: 5 },
+  sido: {},
+  parejas: { rounds: 4 },
+  retos: { rounds: 2 },
+  foto: {}
+};
+
+function partyInfo(room) {
+  const party = room.party;
+  if (!party) return null;
+  const total = party.plan.length;
+  const step = Math.min(party.step, total);
+  return {
+    step,
+    total,
+    plan: party.plan,
+    currentMode: party.plan[step] ?? null,
+    isLast: step >= total - 1,
+    finished: step >= total
+  };
+}
+
+function launchGame(room, mode, opts) {
+  const mod = games[mode];
+  if (!mod) throw new Error(`Modo desconocido: ${mode}`);
+  ctx.setTimer(room, 0);
+  const game = mod.create(room, opts || {});
+  room.game = game;
+  mod.start(game, room, ctx);
+}
+
+function startPartyStep(room) {
+  const mode = room.party?.plan[room.party.step];
+  if (!mode) throw new Error('La fiesta ya ha terminado');
+  launchGame(room, mode, PARTY_OPTS[mode] || {});
+}
+
+function advanceParty(room) {
+  const party = room.party;
+  if (!party) return;
+  if (party.step + 1 >= party.plan.length) {
+    // Fin de la fiesta: se conserva la última pantalla para enseñar la clasificación final.
+    party.step = party.plan.length;
+    ctx.setTimer(room, 0);
+    broadcast(room);
+    return;
+  }
+  party.step += 1;
+  startPartyStep(room);
 }
 
 function validOrigin(origin) {
@@ -292,21 +354,27 @@ io.on('connection', (socket) => {
     if (socket.data.role !== 'host') return;
     const room = rooms.get(socket.data.code);
     if (!room) return;
-    const mod = games[payload.mode];
-    if (!mod) return notice(socket, 'Ese modo no existe.');
-    if (connectedPlayersOf(room).length < (mod.minPlayers ?? 2)) {
+    const isParty = payload.mode === 'party';
+    const mod = isParty ? null : games[payload.mode];
+    if (!isParty && !mod) return notice(socket, 'Ese modo no existe.');
+    if (connectedPlayersOf(room).length < (mod?.minPlayers ?? 2)) {
       return notice(socket, 'Hacen falta al menos 2 jugadores conectados para empezar.');
     }
     try {
-      ctx.setTimer(room, 0);
-      const game = mod.create(room, {});
-      room.game = game;
-      mod.start(game, room, ctx);
+      if (isParty) {
+        room.party = { plan: [...PARTY_PLAN], step: 0 };
+        room.game = null;
+        startPartyStep(room);
+      } else {
+        room.party = null;
+        launchGame(room, payload.mode, {});
+      }
       room.lastActivity = Date.now();
       broadcast(room);
     } catch (err) {
       console.error('[host:start]', err);
       room.game = null;
+      room.party = null;
       notice(socket, 'No se pudo empezar la partida. Inténtalo otra vez.');
     }
   });
@@ -316,9 +384,15 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.code);
     if (!room?.game) return;
     const mod = games[room.game.mode];
-    if (!mod?.hostAction) return;
     room.lastActivity = Date.now();
     try {
+      // En Modo Fiesta, "next" sobre una prueba terminada pasa a la siguiente.
+      const partyTurn = payload.type === 'next' && room.party && (
+        room.game.phase === 'done' ||
+        (room.game.mode === 'foto' && room.game.phase === 'reveal')
+      );
+      if (partyTurn) return advanceParty(room);
+      if (!mod?.hostAction) return;
       mod.hostAction(room.game, room, ctx, payload);
     } catch (err) {
       console.error('[host:action]', err);
@@ -331,6 +405,7 @@ io.on('connection', (socket) => {
     if (!room) return;
     ctx.setTimer(room, 0);
     room.game = null;
+    room.party = null;
     room.lastActivity = Date.now();
     broadcast(room);
   });
