@@ -1,6 +1,8 @@
 // PhotoLab: cámara + filtros + emojis pegados + avatar de emoji.
 // Se usa para el avatar del jugador y para las selfies del modo "Dibuja la foto".
 
+// Los looks con `warp` deforman la cara píxel a píxel (ver warpImage más abajo).
+// Coordenadas del warp: X e Y entre -1 (borde izquierdo/arriba) y 1 (derecho/abajo).
 const LOOKS = [
   { id: 'normal', label: 'Normal', filter: 'none', deco: [] },
   { id: 'bigote', label: 'Bigote', filter: 'saturate(1.05)', deco: [{ char: '🥸', x: 0.5, y: 0.56, size: 0.62 }] },
@@ -9,7 +11,65 @@ const LOOKS = [
   { id: 'fiesta', label: 'Fiesta', filter: 'saturate(1.3)', deco: [{ char: '🥳', x: 0.14, y: 0.18, size: 0.3 }, { char: '🎉', x: 0.87, y: 0.8, size: 0.28 }] },
   { id: 'caos', label: 'Caos', filter: 'hue-rotate(290deg) saturate(1.8)', deco: [{ char: '🤪', x: 0.5, y: 0.56, size: 0.58 }] },
   { id: 'vintage', label: 'Vintage', filter: 'sepia(0.5) contrast(1.06)', deco: [{ char: '🎩', x: 0.55, y: 0.12, size: 0.36 }] },
-  { id: 'fuego', label: 'Fuego', filter: 'saturate(1.5) contrast(1.08)', deco: [{ char: '🔥', x: 0.86, y: 0.76, size: 0.32 }] }
+  { id: 'fuego', label: 'Fuego', filter: 'saturate(1.5) contrast(1.08)', deco: [{ char: '🔥', x: 0.86, y: 0.76, size: 0.32 }] },
+  // --- Deformaciones ---
+  {
+    id: 'pez', label: 'Pez', filter: 'saturate(1.25) contrast(1.05)', deco: [],
+    warp: [{ type: 'bulge', cx: 0, cy: -0.05, r: 1.25, k: 0.55 }]
+  },
+  {
+    id: 'cabezon', label: 'Cabezón', filter: 'saturate(1.15)', deco: [],
+    warp: [
+      { type: 'bulge', cx: 0, cy: -0.25, r: 1.0, k: 0.6 },
+      { type: 'pinch', cx: 0, cy: 0.85, r: 0.75, k: 0.35 }
+    ]
+  },
+  {
+    id: 'bizco', label: 'Bizco', filter: 'saturate(1.2) contrast(1.04)', deco: [],
+    warp: [
+      { type: 'bulge', cx: -0.22, cy: -0.16, r: 0.34, k: 0.66 },
+      { type: 'bulge', cx: 0.22, cy: -0.16, r: 0.34, k: 0.66 }
+    ]
+  },
+  {
+    id: 'cacheton', label: 'Cachetón', filter: 'saturate(1.25)', deco: [],
+    warp: [
+      { type: 'bulge', cx: -0.38, cy: 0.2, r: 0.4, k: 0.62 },
+      { type: 'bulge', cx: 0.38, cy: 0.2, r: 0.4, k: 0.62 },
+      { type: 'pinch', cx: 0, cy: -0.22, r: 0.34, k: 0.25 }
+    ]
+  },
+  {
+    id: 'ondas', label: 'Ondas', filter: 'saturate(1.2) contrast(1.04)', deco: [],
+    warp: [{ type: 'wave', amp: 0.05, freq: 3.2 }, { type: 'wave', amp: 0.025, freq: 6 }]
+  },
+  {
+    id: 'remolino', label: 'Remolino', filter: 'saturate(1.3)', deco: [],
+    warp: [{ type: 'twirl', cx: 0, cy: 0, r: 1.2, angle: 2.7 }]
+  },
+  {
+    id: 'espejito', label: 'Espejito', filter: 'saturate(1.1) contrast(1.03)', deco: [],
+    warp: [{ type: 'mirror', sx: 0.62, sy: 0.62 }]
+  },
+  {
+    id: 'enanito', label: 'Enanito', filter: 'saturate(1.15)', deco: [],
+    warp: [
+      { type: 'pinch', cx: 0, cy: -0.1, r: 1.35, k: 0.52 },
+      { type: 'bulge', cx: 0, cy: 0.9, r: 0.8, k: 0.3 }
+    ]
+  },
+  {
+    id: 'estirado', label: 'Estirado', filter: 'saturate(1.15) contrast(1.04)', deco: [],
+    warp: [{ type: 'scale', sx: 0.9, sy: 0.58 }]
+  },
+  {
+    id: 'marciano', label: 'Marciano', filter: 'hue-rotate(110deg) saturate(1.6) contrast(1.06)', deco: [],
+    warp: [
+      { type: 'bulge', cx: -0.22, cy: -0.16, r: 0.46, k: 0.62 },
+      { type: 'bulge', cx: 0.22, cy: -0.16, r: 0.46, k: 0.62 },
+      { type: 'twirl', cx: 0, cy: 0.55, r: 0.55, angle: 1.1 }
+    ]
+  }
 ];
 
 const STICKER_PALETTE = ['😎', '🤡', '👑', '🎩', '😈', '🐶', '💅', '🔥', '🍕', '👽', '💖', '🦄', '🌈', '💀'];
@@ -364,9 +424,15 @@ export class PhotoLab {
 
   loop() {
     cancelAnimationFrame(this.raf);
-    const tick = () => {
+    let last = 0;
+    const tick = (ts) => {
       if (this.mode !== 'camera' || this.frozen) return;
-      this.render();
+      // Las deformaciones recorren todos los píxeles: en directo basta con ~25 fps.
+      const gap = this.look.warp ? 40 : 0;
+      if (!gap || !last || ts - last >= gap) {
+        last = ts;
+        this.render();
+      }
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
@@ -510,9 +576,13 @@ export class PhotoLab {
         || (this.mode === 'camera' && this.video && this.video.readyState >= 2)
         || (this.mode === 'upload' && this.img);
       if (source && ready) {
-        ctx.filter = this.look.filter;
-        drawCover(ctx, source, S, this.mode === 'camera' && !this.frozen);
-        ctx.filter = 'none';
+        if (this.look.warp) {
+          drawWarped(ctx, source, S, this.mode === 'camera' && !this.frozen, this.look);
+        } else {
+          ctx.filter = this.look.filter;
+          drawCover(ctx, source, S, this.mode === 'camera' && !this.frozen);
+          ctx.filter = 'none';
+        }
       } else {
         ctx.fillStyle = 'rgba(248,242,230,.5)';
         ctx.font = `600 ${Math.round(S * 0.036)}px "DM Sans", sans-serif`;
@@ -572,6 +642,117 @@ export class PhotoLab {
     this.canvas?.removeEventListener('pointerdown', this.onPointerDown);
     this.container.innerHTML = '';
   }
+}
+
+/* ---------------------------------------------------------------- Deformaciones de cara */
+
+// Dos lienzos auxiliares reutilizables: uno recibe la foto con el filtro de color y el otro
+// guarda el resultado deformado. Se recrean solo si cambia el tamaño.
+let warpScratch = null;
+let warpDest = null;
+
+function ensureWarpCanvases(S) {
+  if (!warpScratch || warpScratch.width !== S) {
+    warpScratch = document.createElement('canvas');
+    warpScratch.width = warpScratch.height = S;
+    warpDest = document.createElement('canvas');
+    warpDest.width = warpDest.height = S;
+  }
+  return { scratch: warpScratch, dest: warpDest };
+}
+
+/**
+ * Dibuja la fuente en el lienzo principal aplicando el filtro de color y, después,
+ * una deformación píxel a píxel. La deformación se calcula "al revés": para cada píxel
+ * del resultado se busca de qué punto de la foto original viene.
+ */
+function drawWarped(ctx, source, S, mirror, look) {
+  const { scratch, dest } = ensureWarpCanvases(S);
+  const sctx = scratch.getContext('2d', { willReadFrequently: true });
+  sctx.save();
+  sctx.clearRect(0, 0, S, S);
+  sctx.filter = look.filter || 'none';
+  drawCover(sctx, source, S, mirror);
+  sctx.restore();
+  sctx.filter = 'none';
+
+  const dctx = dest.getContext('2d', { willReadFrequently: true });
+  warpImage(sctx.getImageData(0, 0, S, S), dctx, S, look.warp);
+  ctx.drawImage(dest, 0, 0);
+}
+
+/** Aplica las operaciones de `ops` a la imagen de `srcCtx` y la pinta en `dctx`. */
+export function warpImage(srcImage, dctx, S, ops) {
+  const src = srcImage.data;
+  const out = dctx.createImageData(S, S);
+  const dst = out.data;
+  const src32 = new Uint32Array(src.buffer, src.byteOffset, S * S);
+  const dst32 = new Uint32Array(dst.buffer, dst.byteOffset, S * S);
+  const inv = 2 / (S - 1);
+  const half = (S - 1) / 2;
+  const PI = Math.PI;
+
+  for (let py = 0; py < S; py++) {
+    const y0 = py * inv - 1;
+    const row = py * S;
+    for (let px = 0; px < S; px++) {
+      const x0 = px * inv - 1;
+      let X = x0;
+      let Y = y0;
+
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i];
+        if (op.type === 'bulge' || op.type === 'pinch') {
+          // Abultar (bulge) o encoger (pinch) una zona circular alrededor de (cx, cy).
+          const dx = X - op.cx;
+          const dy = Y - op.cy;
+          const d2 = dx * dx + dy * dy;
+          const r2 = op.r * op.r;
+          if (d2 < r2) {
+            const d = Math.sqrt(d2);
+            const t = 1 - d / op.r;
+            const fac = op.type === 'bulge' ? 1 - op.k * t * t : 1 + op.k * t * t;
+            X = op.cx + dx * fac;
+            Y = op.cy + dy * fac;
+          }
+        } else if (op.type === 'twirl') {
+          // Remolino: gira la muestra alrededor de (cx, cy) según la distancia.
+          const dx = X - op.cx;
+          const dy = Y - op.cy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < op.r * op.r) {
+            const t = 1 - Math.sqrt(d2) / op.r;
+            const a = op.angle * t * t;
+            const c = Math.cos(a);
+            const s = Math.sin(a);
+            X = op.cx + dx * c + dy * s;
+            Y = op.cy - dx * s + dy * c;
+          }
+        } else if (op.type === 'wave') {
+          // Ondas: desplazamiento senoidal en ambos ejes.
+          const nx = X + op.amp * Math.sin(Y * op.freq * PI + 0.7);
+          const ny = Y + op.amp * Math.sin(X * op.freq * PI + 0.3);
+          X = nx;
+          Y = ny;
+        } else if (op.type === 'mirror') {
+          // Espejito: copia la mitad derecha sobre la izquierda con un poco de zoom.
+          X = Math.abs(X) * (op.sx ?? 1);
+          Y = Y * (op.sy ?? op.sx ?? 1);
+        } else if (op.type === 'scale') {
+          X *= op.sx;
+          Y *= op.sy;
+        }
+      }
+
+      let sx = Math.round((X + 1) * half);
+      let sy = Math.round((Y + 1) * half);
+      if (sx < 0) sx = 0; else if (sx >= S) sx = S - 1;
+      if (sy < 0) sy = 0; else if (sy >= S) sy = S - 1;
+      dst32[row + px] = src32[sy * S + sx];
+    }
+  }
+
+  dctx.putImageData(out, 0, 0);
 }
 
 function escapeText(str) {
