@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08060f">
+  <title>LA PREVIA · Pantalla del anfitrión</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/host.css">
+</head>
+<body class="host">
+  <header class="host-top">
+    <a class="brand" href="/" title="Volver a la portada">
+      <span class="brand__mark">★</span>
+      <span class="brand__name">LA PREVIA<small>pantalla del anfitrión</small></span>
+    </a>
+    <div class="host-top__mid">
+      <span class="chip-code" id="top-code" title="Código de la sala"><span class="dot"></span>SALA <b>····</b></span>
+    </div>
+    <div class="host-top__right">
+      <button class="btn btn--sm btn--dark" id="btn-invite" type="button">📱 Invitar</button>
+    </div>
+  </header>
+
+  <main class="host-main" id="host-main">
+    <!-- ------------------------------------------------------ LOBBY -->
+    <section class="view" id="view-lobby" hidden>
+      <div class="lobby-top">
+        <aside class="invite card">
+          <p class="eyebrow">Entrar en la sala</p>
+          <div class="invite__code" id="lobby-code">····</div>
+          <div class="invite__qr-wrap">
+            <img class="invite__qr" id="lobby-qr" alt="Código QR para unirse a la partida" width="260" height="260">
+            <span class="invite__qr-sticker" aria-hidden="true">¡escanea!</span>
+          </div>
+          <button class="btn btn--dark btn--sm btn--block" id="copy-link" type="button">🔗 Copiar enlace</button>
+          <p class="hint invite__hint">O entra en <b id="invite-url">…</b> y escribe el código de arriba.</p>
+        </aside>
+
+        <div class="lobby-side">
+          <section class="players card">
+            <div class="players__head">
+              <div>
+                <p class="eyebrow">La cuadrilla</p>
+                <h2>Quién está aquí</h2>
+              </div>
+              <span class="tag tag--lime" id="player-count">0 / 16</span>
+            </div>
+            <div class="players__grid" id="lobby-players"></div>
+            <div class="players__empty" id="players-empty">
+              <span class="big-emoji">📲</span>
+              <p><strong>Aún no hay nadie.</strong> Que escaneen el QR o entren con el código <b id="empty-code">····</b>.</p>
+            </div>
+          </section>
+
+          <section class="settings card">
+            <div class="settings__block">
+              <p class="eyebrow">Nivel de picante</p>
+              <div class="segmented" id="spicy-seg" role="group" aria-label="Nivel de picante">
+                <button type="button" data-spicy="suave" aria-pressed="true">😇 Suave</button>
+                <button type="button" data-spicy="atrevido" class="is-spicy" aria-pressed="false">🔥 Atrevido</button>
+              </div>
+              <p class="hint" id="spicy-hint">Preguntas ligeras, profundas y algún coqueteo sin perder las formas.</p>
+            </div>
+            <div class="settings__block">
+              <p class="eyebrow">Rondas <span class="muted">(trivial y “¿quién es más?”)</span></p>
+              <div class="segmented" id="rounds-seg" role="group" aria-label="Número de rondas">
+                <button type="button" data-rounds="3" aria-pressed="false">3</button>
+                <button type="button" data-rounds="5" aria-pressed="false">5</button>
+                <button type="button" data-rounds="8" aria-pressed="true">8</button>
+                <button type="button" data-rounds="12" aria-pressed="false">12</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section class="choose">
+        <div class="choose__head">
+          <div>
+            <p class="eyebrow">Paso 2 · elige el salseo</p>
+            <h2>¿A qué jugamos?</h2>
+          </div>
+          <p class="hint">Podéis encadenar modos: los puntos se acumulan. Las fotos y confesiones se borran al volver al lobby.</p>
+        </div>
+        <div class="choose__grid" id="mode-cards"></div>
+      </section>
+
+      <div class="lobby-cta">
+        <div class="lobby-cta__info">
+          <p class="eyebrow">Modo elegido</p>
+          <p class="lobby-cta__name" id="chosen-mode">Elige un modo</p>
+          <p class="hint" id="chosen-desc"></p>
+        </div>
+        <button class="btn btn--lg btn--pink" id="btn-start" type="button" disabled>Empezar ▶</button>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------ JUEGO -->
+    <section class="view" id="view-game" hidden>
+      <div class="stage card">
+        <div class="stage-top" id="stage-top"></div>
+        <div class="stage-body" id="stage-body"></div>
+        <div class="stage-controls" id="stage-controls"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal de invitación -->
+  <div class="modal" id="qr-modal" hidden>
+    <div class="modal__backdrop" data-close-modal></div>
+    <div class="modal__panel card" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+      <button class="modal__close" type="button" data-close-modal aria-label="Cerrar">✕</button>
+      <p class="eyebrow center">Que se sumen todos</p>
+      <h2 class="center" id="qr-modal-title">Entra en LA PREVIA</h2>
+      <img class="qr-modal__img" id="qr-modal-img" alt="Código QR para unirse" width="320" height="320">
+      <div class="qr-modal__code" id="qr-modal-code">····</div>
+      <p class="hint center" id="qr-modal-url">…</p>
+      <button class="btn btn--pink btn--block" id="qr-modal-copy" type="button">Copiar enlace</button>
+    </div>
+  </div>
+
+  <!-- Overlay de conexión / avisos -->
+  <div class="overlay" id="conn-overlay" hidden>
+    <div class="overlay__card card">
+      <span class="big-emoji" id="overlay-emoji">📡</span>
+      <h2 id="overlay-title">Reconectando…</h2>
+      <p class="hint" id="overlay-text">Se ha perdido la conexión con el servidor. Tu sala sigue guardada.</p>
+      <button class="btn btn--pink" id="overlay-btn" type="button" hidden>Recargar</button>
+    </div>
+  </div>
+
+  <div id="reaction-layer" class="reaction-layer"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/host.js"></script>
+</body>
+</html>

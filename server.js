@@ -282,8 +282,8 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.code);
     if (!room) return;
     if (room.game) return;
-    room.settings.spicy = normalizeSpicy(payload.spicy);
-    room.settings.rounds = clampInt(payload.rounds, 3, 12, room.settings.rounds);
+    if (payload.spicy !== undefined) room.settings.spicy = normalizeSpicy(payload.spicy);
+    if (payload.rounds !== undefined) room.settings.rounds = clampInt(payload.rounds, 3, 12, room.settings.rounds);
     room.lastActivity = Date.now();
     broadcast(room);
   });
@@ -291,7 +291,7 @@ io.on('connection', (socket) => {
   socket.on('host:start', (payload = {}) => {
     if (socket.data.role !== 'host') return;
     const room = rooms.get(socket.data.code);
-    if (!room || room.game) return;
+    if (!room) return;
     const mod = games[payload.mode];
     if (!mod) return notice(socket, 'Ese modo no existe.');
     if (connectedPlayersOf(room).length < (mod.minPlayers ?? 2)) {

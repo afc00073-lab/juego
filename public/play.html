@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <meta name="theme-color" content="#08060f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>LA PREVIA · tu mando</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/play.css">
+</head>
+<body class="play">
+  <div class="play-shell">
+    <header class="play-top">
+      <a class="brand" href="/" aria-label="LA PREVIA">
+        <span class="brand__mark">★</span>
+        <span class="brand__name">LA PREVIA<small>tu mando</small></span>
+      </a>
+      <div class="play-top__right">
+        <span class="score-chip" id="score-chip" hidden><b id="score-value">0</b> pts</span>
+        <span class="chip-code chip-code--sm" id="room-chip" hidden>SALA <b>····</b></span>
+        <span class="conn-dot" id="conn-dot" title="Conectado"></span>
+      </div>
+    </header>
+
+    <main class="screen" id="screen"></main>
+
+    <div class="reaction-bar" id="reaction-bar" hidden>
+      <span class="reaction-bar__label">Reacciona</span>
+      <div class="reaction-bar__scroll">
+        <button type="button" data-emoji="😂">😂</button>
+        <button type="button" data-emoji="🔥">🔥</button>
+        <button type="button" data-emoji="💀">💀</button>
+        <button type="button" data-emoji="👀">👀</button>
+        <button type="button" data-emoji="😍">😍</button>
+        <button type="button" data-emoji="🤡">🤡</button>
+        <button type="button" data-emoji="👏">👏</button>
+        <button type="button" data-emoji="🤔">🤔</button>
+        <button type="button" data-emoji="💅">💅</button>
+        <button type="button" data-emoji="🫠">🫠</button>
+        <button type="button" data-emoji="😳">😳</button>
+        <button type="button" data-emoji="🍿">🍿</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="editor-modal" hidden>
+    <div class="modal__backdrop" data-close-editor></div>
+    <div class="modal__panel editor-panel" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+      <button class="modal__close" type="button" data-close-editor aria-label="Cerrar">✕</button>
+      <p class="eyebrow center">Tu personaje</p>
+      <h2 class="center" id="editor-title">Monta tu look</h2>
+      <div class="field">
+        <label for="editor-name">Nombre</label>
+        <input class="input" id="editor-name" maxlength="16" placeholder="Cómo te llamas" autocomplete="nickname">
+      </div>
+      <div id="editor-lab" class="editor-lab"></div>
+      <button class="btn btn--lime btn--block" id="editor-save" type="button">Guardar personaje</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/play.js"></script>
+</body>
+</html>
