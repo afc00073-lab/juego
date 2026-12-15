@@ -10,7 +10,19 @@ const MODE = {
   quien: { name: '¿Quién es más...?', emoji: '👉', color: 'pink' },
   sido: { name: '¿Has sido tú?', emoji: '🕵️', color: 'lime' },
   conocer: { name: 'Preguntas para conocerse', emoji: '💬', color: 'violet' },
-  foto: { name: 'Dibuja la foto', emoji: '🎨', color: 'orange' }
+  foto: { name: 'Dibuja la foto', emoji: '🎨', color: 'orange' },
+  nunca: { name: 'Yo nunca', emoji: '🙈', color: 'lime' },
+  parejas: { name: 'Pareja perfecta', emoji: '💘', color: 'violet' },
+  retos: { name: 'Retos en pareja', emoji: '🎭', color: 'pink' }
+};
+const PARTY_NAMES = {
+  saber: 'El Saber es Poder',
+  quien: '¿Quién es más...?',
+  nunca: 'Yo nunca',
+  sido: '¿Has sido tú?',
+  parejas: 'Pareja perfecta',
+  retos: 'Retos en pareja',
+  foto: 'Dibuja la foto'
 };
 const LETTERS = ['A', 'B', 'C', 'D'];
 const LEVEL = { suave: 'Ligera', profundo: 'Profunda', picante: 'Picante 🔥' };
@@ -267,7 +279,7 @@ function render() {
   }
 
   const g = state.game;
-  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}`;
+  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${state.party ? state.party.step : ''}`;
   if (key === lastViewKey) {
     liveUpdate(g);
     return;
@@ -284,7 +296,7 @@ function render() {
     renderLobby();
     return;
   }
-  screenEl.innerHTML = `<div class="game-view fade-in">${view.html}</div>`;
+  screenEl.innerHTML = `<div class="game-view fade-in">${state.party ? partyBarHtml(state.party) : ''}${view.html}</div>`;
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   if (g.endsAt) timerStop = startTimer($('#play-timer'), g.endsAt, state.serverNow);
   view.after?.(g);
@@ -363,8 +375,22 @@ function buildGameView(s) {
     case 'sido': return buildSido(s);
     case 'conocer': return buildConocer(s);
     case 'foto': return buildFoto(s);
+    case 'nunca': return buildNunca(s);
+    case 'parejas': return buildParejas(s);
+    case 'retos': return buildRetos(s);
     default: return null;
   }
+}
+
+function partyBarHtml(party) {
+  if (party.finished) {
+    return `<div class="party-bar party-bar--done"><b>🎉 Modo Fiesta</b><span>¡Fiesta completada!</span></div>`;
+  }
+  const next = party.plan[party.step + 1];
+  return `<div class="party-bar">
+    <b>🎉 Fiesta · ${party.step + 1}/${party.total}</b>
+    <span>${next ? `Después: ${esc(PARTY_NAMES[next] || next)}` : 'Última prueba'}</span>
+  </div>`;
 }
 
 function gameHead(g, progress) {
@@ -787,6 +813,274 @@ function artGrid(s, g) {
   }).join('');
 }
 
+/* ---------------------------------------------------------------- YO NUNCA */
+
+function buildNunca(s) {
+  const g = s.game;
+  if (g.phase === 'intro') {
+    return { html: gameHead(g, `${g.totalRounds} frases`) + waitCard('🙈', 'Yo nunca', 'En nada sale una frase en la pantalla. Elige en secreto: ¿Yo sí o Yo nunca?') };
+  }
+
+  if (g.phase === 'vote') {
+    const html = gameHead(g, `Frase ${g.round} de ${g.totalRounds}`) + `
+      <div class="phone-card pop">
+        <p class="eyebrow">¿Y tú?</p>
+        <h1 class="phone-q phone-q--sm">${esc(g.prompt || '')}</h1>
+        <div class="pick-pair" id="nunca-btns">
+          <button class="pick-btn pick-btn--si ${g.myVote === 'si' ? 'is-picked' : ''}" type="button" data-nunca="si">
+            <span class="pick-btn__emoji">🙋</span><b>Yo sí</b><small>${g.myVote === 'si' ? 'Marcado ✓' : 'Lo he hecho'}</small>
+          </button>
+          <button class="pick-btn pick-btn--nunca ${g.myVote === 'nunca' ? 'is-picked' : ''}" type="button" data-nunca="nunca">
+            <span class="pick-btn__emoji">🙅</span><b>Yo nunca</b><small>${g.myVote === 'nunca' ? 'Marcado ✓' : 'Nunca en la vida'}</small>
+          </button>
+        </div>
+        <p class="phone-hint">Secreto hasta que se revele. Puedes cambiar tu elección.</p>
+      </div>`;
+    return {
+      html,
+      live: (gg) => {
+        $$('[data-nunca]').forEach((btn) => {
+          const picked = btn.dataset.nunca === gg.myVote;
+          btn.classList.toggle('is-picked', picked);
+          const small = btn.querySelector('small');
+          if (small) small.textContent = picked ? 'Marcado ✓' : btn.dataset.nunca === 'si' ? 'Lo he hecho' : 'Nunca en la vida';
+        });
+      }
+    };
+  }
+
+  if (g.phase === 'reveal' && g.result) {
+    const r = g.result;
+    const myChoice = g.myVote;
+    let cls = 'is-neutral';
+    let title = 'Sin puntos esta vez';
+    let text = 'Esta vez no coincidiste con la mayoría.';
+    if (g.myGain > 0) {
+      cls = 'is-good';
+      title = `+${g.myGain} puntos`;
+      text = r.majority === 'tie'
+        ? '¡Empate perfecto! Todos sumáis.'
+        : myChoice === r.majority
+          ? 'Coincidiste con la mayoría.'
+          : 'Minoría valiente: premio extra por sincero/a.';
+    }
+    const html = gameHead(g, `Frase ${g.round} de ${g.totalRounds}`) + `
+      <div class="phone-card pop">
+        <p class="eyebrow">Se acabó el secreto</p>
+        <h1 class="phone-q phone-q--sm">${esc(g.prompt || '')}</h1>
+        <div class="nunca-mini">
+          <div class="nunca-mini__col is-si ${myChoice === 'si' ? 'is-mine' : ''}">
+            <span class="eyebrow">🙋 Yo sí · ${r.siCount}</span>
+            <div class="nunca-mini__faces">${r.si.length ? r.si.map((p) => avatarHtml(p, 'avatar--xs')).join('') : '—'}</div>
+          </div>
+          <div class="nunca-mini__col is-nunca ${myChoice === 'nunca' ? 'is-mine' : ''}">
+            <span class="eyebrow">🙅 Yo nunca · ${r.nuncaCount}</span>
+            <div class="nunca-mini__faces">${r.nunca.length ? r.nunca.map((p) => avatarHtml(p, 'avatar--xs')).join('') : '—'}</div>
+          </div>
+        </div>
+        <div class="feedback ${cls}">
+          <p class="feedback__title">${title}</p>
+          <p class="feedback__text">${text}</p>
+        </div>
+      </div>`;
+    return { html };
+  }
+
+  return { html: gameHead(g, '') + waitCard('🙈', 'Yo nunca', 'Mira la pantalla grande.') };
+}
+
+/* ---------------------------------------------------------------- PAREJA PERFECTA */
+
+function buildParejas(s) {
+  const g = s.game;
+  if (g.phase === 'intro') {
+    return { html: gameHead(g, `${g.totalRounds} preguntas`) + waitCard('💘', 'Pareja perfecta', 'La pantalla sortea las parejas. En nada, a demostrar cuánto os conocéis.') };
+  }
+
+  if (g.phase === 'answer') {
+    const subject = g.mySubject;
+    const html = gameHead(g, `Pregunta ${g.round} de ${g.totalRounds}`) + `
+      <div class="phone-card pop">
+        <p class="eyebrow">${g.isSubject ? 'Te toca elegir a ti' : `Adivina qué elegiría ${esc(subject?.name || 'tu pareja')}`}</p>
+        <h1 class="phone-q phone-q--sm">${esc(g.text || '')}</h1>
+        ${g.isSubject ? `
+          <p class="phone-hint">Responde con lo que TÚ elegirías de verdad. Tu pareja intentará adivinarlo.</p>` : `
+          <div class="author-badge author-badge--partner">
+            ${subject ? avatarHtml(subject, 'avatar--lg') : ''}
+            <div>
+              <p class="eyebrow">Tu pareja en esta ronda</p>
+              <div class="author-badge__name">${esc(subject?.name || '—')}</div>
+            </div>
+          </div>
+          <p class="phone-hint">Elige lo que crees que respondería ${esc(subject?.name || 'tu pareja')}. ¡Sin mirar su móvil!</p>`}
+        <div class="pick-pair" id="pareja-btns">
+          <button class="pick-btn pick-btn--a ${g.myAnswer === 'a' ? 'is-picked' : ''}" type="button" data-pareja-answer="a">
+            <span class="option__letter">A</span><b>${esc(g.a || '')}</b>
+          </button>
+          <button class="pick-btn pick-btn--b ${g.myAnswer === 'b' ? 'is-picked' : ''}" type="button" data-pareja-answer="b">
+            <span class="option__letter">B</span><b>${esc(g.b || '')}</b>
+          </button>
+        </div>
+        <p class="phone-hint" id="pareja-hint">${g.myAnswer ? '✅ Respuesta enviada. Podéis cambiarla hasta que respondan todos.' : 'Cuando respondáis todos se revelará si coincidís.'}</p>
+      </div>`;
+    return {
+      html,
+      live: (gg) => {
+        $$('[data-pareja-answer]').forEach((btn) => {
+          btn.classList.toggle('is-picked', btn.dataset.parejaAnswer === gg.myAnswer);
+        });
+        const hint = $('#pareja-hint');
+        if (hint) hint.textContent = gg.myAnswer
+          ? '✅ Respuesta enviada. Podéis cambiarla hasta que respondan todos.'
+          : 'Cuando respondáis todos se revelará si coincidís.';
+      }
+    };
+  }
+
+  if (g.phase === 'reveal' && g.result) {
+    const r = g.result;
+    const optText = (val) => esc(val === 'a' ? r.a : r.b);
+    const mine = (r.results || []).find((res) => res.group.some((m) => m.id === s.you.id));
+    let cls = 'is-neutral';
+    let title = 'Sin puntos esta vez';
+    let text = 'Esta ronda no sumaste.';
+    if (mine) {
+      if (mine.subjectId === s.you.id) {
+        if (g.myGain > 0) {
+          cls = 'is-good';
+          title = `¡Te han leído la mente! +${g.myGain}`;
+          text = `Tu pareja acertó que elegirías «${optText(mine.subjectAnswer)}».`;
+        } else {
+          title = 'No te adivinaron 🙃';
+          text = mine.subjectAnswer ? `Tú elegiste «${optText(mine.subjectAnswer)}» y tu pareja no coincidió.` : 'No llegaste a responder.';
+        }
+      } else {
+        const gu = mine.guessers.find((x) => x.id === s.you.id);
+        if (gu?.match) {
+          cls = 'is-good';
+          title = `¡Coincidencia! 💘 +${gu.gain}`;
+          text = `Los dos elegisteis «${optText(mine.subjectAnswer)}».`;
+        } else if (gu) {
+          title = 'Casi… 🙃';
+          text = `${mine.subjectName} eligió «${mine.subjectAnswer ? optText(mine.subjectAnswer) : '—'}» y tú dijiste «${gu.answer ? optText(gu.answer) : '—'}».`;
+        }
+      }
+    }
+    const html = gameHead(g, `Pregunta ${g.round} de ${g.totalRounds}`) + `
+      <div class="phone-card pop">
+        <p class="eyebrow">¿Coinciden?</p>
+        <h1 class="phone-q phone-q--sm">${esc(r.text)}</h1>
+        <div class="feedback ${cls}">
+          <p class="feedback__title">${title}</p>
+          <p class="feedback__text">${text}</p>
+        </div>
+        <div class="done-extra">
+          ${(r.results || []).map((res) => `
+            <div class="done-extra__row">
+              ${avatarHtml({ name: res.subjectName, avatar: res.subjectAvatar }, 'avatar--sm')}
+              <span class="grow">${esc(res.subjectName)} <small>eligió «${res.subjectAnswer ? optText(res.subjectAnswer) : '—'}»</small></span>
+              <b>${res.guessers.length ? res.guessers.map((gu) => `${gu.match ? '💘' : '💔'} ${esc(gu.name)}`).join(' · ') : '—'}</b>
+            </div>`).join('')}
+        </div>
+      </div>`;
+    return { html };
+  }
+
+  return { html: gameHead(g, '') + waitCard('💘', 'Pareja perfecta', 'Mira la pantalla grande.') };
+}
+
+/* ---------------------------------------------------------------- RETOS EN PAREJA */
+
+function buildRetos(s) {
+  const g = s.game;
+  if (g.phase === 'intro') {
+    return { html: gameHead(g, `${g.totalRounds} retos`) + waitCard('🎭', 'Retos en pareja', 'La pantalla sortea las parejas y reparte los retos. ¡Id pensando vuestro número!') };
+  }
+
+  if (g.phase === 'perform') {
+    const names = (g.group || []).map((p) => p.name).join(' y ');
+    if (g.isPerformer) {
+      return {
+        html: gameHead(g, `Reto ${g.round} de ${g.totalRounds}`) + `
+          <div class="phone-card pop turn-me">
+            <span class="tag tag--pink">🎭 Os toca actuar</span>
+            <h1 class="phone-q phone-q--sm">${esc(g.challenge || '')}</h1>
+            <p class="phone-hint">El grupo os mira. Cuando terminéis, el anfitrión abrirá la votación. ¡Épico o nada!</p>
+          </div>`
+      };
+    }
+    return {
+      html: gameHead(g, `Reto ${g.round} de ${g.totalRounds}`) + `
+        <div class="phone-card pop">
+          <p class="eyebrow">Está actuando</p>
+          <h1 class="phone-q phone-q--sm">${esc(names || 'otra pareja')}</h1>
+          <p class="wait-sub">«${esc(g.challenge || '')}»</p>
+          <p class="phone-hint">Disfruta del show 🍿. En cuanto terminen, te tocará votar 🔥 Épico o 😐 Meh.</p>
+        </div>`
+    };
+  }
+
+  if (g.phase === 'vote') {
+    if (g.isPerformer) {
+      return { html: gameHead(g, `Reto ${g.round} de ${g.totalRounds}`) + waitCard('🎭', '¡Os toca actuar!', 'El jurado está votando 🔥 Épico o 😐 Meh. Vosotros no votáis vuestro propio reto.') };
+    }
+    const html = gameHead(g, `Reto ${g.round} de ${g.totalRounds}`) + `
+      <div class="phone-card pop">
+        <p class="eyebrow">El jurado vota</p>
+        <h1 class="phone-q phone-q--sm">${esc((g.group || []).map((p) => p.name).join(' y ') || 'La pareja')}</h1>
+        <p class="wait-sub">«${esc(g.challenge || '')}»</p>
+        <div class="pick-pair" id="reto-btns">
+          <button class="pick-btn pick-btn--si ${g.myVote === 'epic' ? 'is-picked' : ''}" type="button" data-reto-vote="epic">
+            <span class="pick-btn__emoji">🔥</span><b>Épico</b><small>${g.myVote === 'epic' ? 'Marcado ✓' : 'Se sale'}</small>
+          </button>
+          <button class="pick-btn pick-btn--nunca ${g.myVote === 'meh' ? 'is-picked' : ''}" type="button" data-reto-vote="meh">
+            <span class="pick-btn__emoji">😐</span><b>Meh</b><small>${g.myVote === 'meh' ? 'Marcado ✓' : 'Puede mejorar'}</small>
+          </button>
+        </div>
+        <p class="phone-hint">Épico = +200 para la pareja. Meh = +80 por el esfuerzo. Puedes cambiar el voto.</p>
+      </div>`;
+    return {
+      html,
+      live: (gg) => {
+        $$('[data-reto-vote]').forEach((btn) => {
+          const picked = btn.dataset.retoVote === gg.myVote;
+          btn.classList.toggle('is-picked', picked);
+          const small = btn.querySelector('small');
+          if (small) small.textContent = picked ? 'Marcado ✓' : btn.dataset.retoVote === 'epic' ? 'Se sale' : 'Puede mejorar';
+        });
+      }
+    };
+  }
+
+  if (g.phase === 'reveal' && g.result) {
+    const r = g.result;
+    let cls = 'is-neutral';
+    let title = r.epic ? '🔥 ¡Épico!' : '😐 Meh…';
+    let text = r.forced ? 'No quedaba jurado: se da por épico.' : `${r.epicVotes} ${plural(r.epicVotes, 'voto épico', 'votos épicos')} · ${r.mehVotes} meh.`;
+    if (g.isPerformer) {
+      cls = 'is-good';
+      title = `+${g.myGain} puntos`;
+      text = r.epic ? `¡El jurado dijo 🔥 Épico! Sumáis +${r.points} cada uno.` : `El jurado dijo 😐 Meh. Pero +${r.points} por el esfuerzo.`;
+    }
+    const html = gameHead(g, `Reto ${g.round} de ${g.totalRounds}`) + `
+      <div class="phone-card pop">
+        <p class="eyebrow">Veredicto del jurado</p>
+        <h1 class="phone-q phone-q--sm">${esc((g.group || []).map((p) => p.name).join(' y ') || 'La pareja')}</h1>
+        <p class="wait-sub">«${esc(g.challenge || '')}»</p>
+        <div class="feedback ${cls}">
+          <p class="feedback__title">${title}</p>
+          <p class="feedback__text">${text}</p>
+        </div>
+        <div class="gains gains--phone">
+          ${(r.members || []).map((m) => `<span class="gain-chip">${avatarHtml(m, 'avatar--xs')}<span>${esc(m.name)}</span><b>+${m.gain}</b></span>`).join('')}
+        </div>
+      </div>`;
+    return { html };
+  }
+
+  return { html: gameHead(g, '') + waitCard('🎭', 'Retos en pareja', 'Mira la pantalla grande.') };
+}
+
 /* ---------------------------------------------------------------- FIN DE RONDA */
 
 function buildDone(s) {
@@ -829,7 +1123,9 @@ function buildDone(s) {
           <div class="mini-podium">
             ${sorted.slice(0, 3).map((p, i) => `<div class="mini-podium__row"><span class="mini-podium__medal">${['🥇', '🥈', '🥉'][i]}</span>${avatarHtml(p, 'avatar--sm')}<span class="grow">${esc(p.name)}</span><b>${p.score}</b></div>`).join('')}
           </div>
-          <p class="wait-sub">El anfitrión decide qué jugamos ahora. Mira la pantalla grande.</p>
+          <p class="wait-sub">${s.party
+            ? (s.party.finished ? '¡Fiesta completada! Mira la pantalla grande para ver la clasificación final.' : 'Siguiente prueba en camino… Mira la pantalla grande.')
+            : 'El anfitrión decide qué jugamos ahora. Mira la pantalla grande.'}</p>
         </div>
       </div>`
   };
@@ -897,6 +1193,24 @@ function bindScreen() {
       btn.disabled = true;
       btn.textContent = 'Pasando…';
       socket.emit('game:action', { type: 'done' });
+      return;
+    }
+
+    const nunca = event.target.closest('[data-nunca]');
+    if (nunca) {
+      socket.emit('game:action', { type: 'vote', choice: nunca.dataset.nunca });
+      return;
+    }
+
+    const reto = event.target.closest('[data-reto-vote]');
+    if (reto) {
+      socket.emit('game:action', { type: 'vote', choice: reto.dataset.retoVote });
+      return;
+    }
+
+    const pareja = event.target.closest('[data-pareja-answer]');
+    if (pareja) {
+      socket.emit('game:action', { type: 'answer', choice: pareja.dataset.parejaAnswer });
     }
   });
 

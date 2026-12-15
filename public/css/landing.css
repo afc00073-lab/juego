@@ -385,9 +385,20 @@
   position: relative;
 }
 
-.mode-card:nth-child(4),
-.mode-card:nth-child(5) {
-  grid-column: span 1;
+.mode-card--party {
+  grid-column: 1 / -1;
+  min-height: 0;
+  border-color: rgba(255, 145, 71, 0.4);
+  background: linear-gradient(110deg, rgba(255, 61, 139, 0.16), rgba(255, 145, 71, 0.12) 55%, rgba(13, 8, 27, 0.94));
+}
+
+.mode-card--party h3 {
+  font-size: clamp(30px, 3.6vw, 46px);
+}
+
+.mode-card--party p {
+  max-width: 75ch;
+  font-size: 15.5px;
 }
 
 .how {

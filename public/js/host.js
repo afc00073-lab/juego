@@ -6,9 +6,13 @@ import {
 /* ---------------------------------------------------------------- Datos de modos */
 
 const MODES = [
+  { id: 'party', name: 'Modo Fiesta', emoji: '🎉', tag: 'De todo', color: 'orange', short: 'Siete pruebas encadenadas: trivial, votos, yo nunca, confesiones, parejas, retos y fotos.' },
   { id: 'saber', name: 'El Saber es Poder', emoji: '🧠', tag: 'Trivial', color: 'cyan', short: 'Preguntas de verdad, respuestas a toda velocidad.' },
   { id: 'quien', name: '¿Quién es más...?', emoji: '👉', tag: 'Votación', color: 'pink', short: 'Votad en secreto y descubrid a quién señala el grupo.' },
   { id: 'sido', name: '¿Has sido tú?', emoji: '🕵️', tag: 'Confesiones', color: 'lime', short: 'Confesiones anónimas. El grupo intenta adivinar quién las escribió.' },
+  { id: 'nunca', name: 'Yo nunca', emoji: '🙈', tag: 'Confesión rápida', color: 'lime', short: '¿Yo sí o yo nunca? La mayoría puntúa y los valientes cobran extra.' },
+  { id: 'parejas', name: 'Pareja perfecta', emoji: '💘', tag: 'En parejas', color: 'violet', short: 'Parejas al azar: uno elige y el otro adivina qué elegiría. ¿Os conocéis?' },
+  { id: 'retos', name: 'Retos en pareja', emoji: '🎭', tag: 'En parejas', color: 'pink', short: 'Parejas al azar, retos en directo y votos 🔥 Épico o 😐 Meh.' },
   { id: 'conocer', name: 'Preguntas para conocerse', emoji: '💬', tag: 'Charla', color: 'violet', short: 'Preguntas buenas de verdad, en voz alta y sin prisa.' },
   { id: 'foto', name: 'Dibuja la foto', emoji: '🎨', tag: 'Fotos', color: 'orange', short: 'Selfie con reto y filtro; otro la interviene y el grupo vota.' }
 ];
@@ -19,7 +23,7 @@ const LEVEL_LABEL = { suave: 'Ligera', profundo: 'Profunda', picante: 'Picante �
 /* ---------------------------------------------------------------- Estado */
 
 let current = null;
-let selectedMode = 'saber';
+let selectedMode = 'party';
 let joinedOnce = false;
 let firstConnect = true;
 let timerStop = () => {};
@@ -271,10 +275,10 @@ function updateLobbySelection() {
 function renderStage(s) {
   const g = s.game;
   const meta = MODE_BY_ID[g.mode];
-  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}`;
+  const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${s.party ? s.party.step : ''}`;
   if (key !== lastStageKey) {
     lastStageKey = key;
-    if (g.phase === 'done' || (g.mode === 'foto' && g.phase === 'reveal')) confetti();
+    if (g.phase === 'done' || (g.mode === 'foto' && g.phase === 'reveal') || s.party?.finished) confetti();
   }
 
   timerStop();
@@ -284,6 +288,7 @@ function renderStage(s) {
   let body = '';
   let controls = '';
   const sMeta = s.players;
+  const party = s.party || null;
 
   /* ---------- EL SABER ES PODER ---------- */
   if (g.mode === 'saber') {
@@ -476,8 +481,8 @@ function renderStage(s) {
       const win = results[0];
       const title = winners.length > 1 ? '¡Empate en lo más alto!' : winners.length === 1 ? 'La obra maestra es…' : 'Nadie votó… pero el arte queda';
       body = `
-        <p class="eyebrow center">🎨 Veredicto del jurado</p>
-        <h2 class="done-title center">${title}</h2>
+        <p class="eyebrow center">${party?.finished ? '🎉 Modo Fiesta · fin' : '🎨 Veredicto del jurado'}</p>
+        <h2 class="done-title center">${party?.finished ? '🏆 Fin de la fiesta' : title}</h2>
         ${win ? `
         <div class="winner-show pop">
           <figure class="winner-frame">
@@ -488,8 +493,11 @@ function renderStage(s) {
         <div class="gallery gallery--small">
           ${results.map((r) => `<figure class="art-card ${winners.includes(r.id) ? 'is-winner' : ''}"><span class="art-card__num">${r.votes} ${plural(r.votes, 'voto', 'votos')}</span><img src="${esc(r.url)}" alt="Dibujo de ${esc(r.name)}"><figcaption>${esc(r.name)} ${winners.includes(r.id) ? '👑' : ''}</figcaption></figure>`).join('')}
         </div>` : ''}
-        ${gainsHtml(g.gains || [])}`;
-      controls = `<div class="controls-hint">¿Otra ronda de arte?</div><button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--lime" type="button" data-host-action="repeat" data-mode="foto">🔁 Repetir Dibuja la foto</button>`;
+        ${gainsHtml(g.gains || [])}
+        ${party?.finished ? `<div class="score-list">${sortByScore(s.players).map((p, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}"><span class="score-row__pos">${i + 1}</span>${avatarHtml(p, 'avatar--sm')}<span class="score-row__name">${esc(p.name)}</span><b>${p.score}</b></div>`).join('')}</div>` : ''}`;
+      controls = party
+        ? partyControls(party)
+        : `<div class="controls-hint">¿Otra ronda de arte?</div><button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--lime" type="button" data-host-action="repeat" data-mode="foto">🔁 Repetir Dibuja la foto</button>`;
     } else if (g.phase === 'done') {
       ({ body, controls } = doneStage(s, g, {
         title: g.aborted ? 'Se quedó sin fotos…' : '¡Vaya galería!',
@@ -498,7 +506,174 @@ function renderStage(s) {
     }
   }
 
+  /* ---------- YO NUNCA ---------- */
+  if (g.mode === 'nunca') {
+    progress = g.round ? `Frase ${Math.min(g.round, g.totalRounds)} de ${g.totalRounds}` : `${g.totalRounds} frases`;
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'Sale una frase "Yo nunca he...". En el móvil cada uno elige en secreto "Yo sí" o "Yo nunca". Quien coincida con la mayoría puntúa.', ['+120 a la mayoría', '+80 extra a los valientes del "sí"', 'empate: +100 a todos']);
+    } else if (g.phase === 'vote') {
+      body = `
+        <div class="q-head"><span class="tag tag--lime">Yo sí o Yo nunca</span><span class="q-count">Frase ${g.round} de ${g.totalRounds}</span></div>
+        <blockquote class="confession pop">${esc(g.prompt || '')}</blockquote>
+        <div class="wait-line big"><span class="wait-count">✋ <b>${g.votesCount}</b> / ${g.connectedCount}</span><span>decidiendo en el móvil…</span></div>`;
+      controls = `<div class="controls-hint">Se revela solo cuando responde todo el mundo.</div><button class="btn btn--dark" type="button" data-host-action="next">Revelar ya ⏭</button>`;
+    } else if (g.phase === 'reveal' && g.result) {
+      const r = g.result;
+      const col = (list, title, sub, isSi) => `
+        <div class="nunca-col ${isSi ? 'is-si' : 'is-nunca'}">
+          <div class="nunca-col__head"><span class="tag tag--${isSi ? 'lime' : 'pink'}">${title}</span><b>${list.length}</b></div>
+          <p class="nunca-col__sub">${esc(sub)}</p>
+          <div class="nunca-col__list">${list.length
+            ? list.map((p) => `<span class="gain-chip pop">${avatarHtml(p, 'avatar--xs')}<span>${esc(p.name)}</span>${p.gain > 0 ? `<b>+${p.gain}</b>` : ''}</span>`).join('')
+            : '<span class="hint">Nadie… 😶</span>'}</div>
+        </div>`;
+      const verdict = r.majority === 'tie'
+        ? '¡Empate perfecto! +100 para todos'
+        : r.majority === 'si'
+          ? 'Gana el «Yo sí»: +120 a la mayoría'
+          : 'Gana el «Yo nunca»: +120 a los santos y +80 a los valientes';
+      body = `
+        <div class="q-head"><span class="tag tag--lime">Se acabó el secreto</span><span class="q-count">Frase ${g.round} de ${g.totalRounds}</span></div>
+        <blockquote class="confession confession--small">${esc(g.prompt || '')}</blockquote>
+        <p class="nunca-verdict pop">${verdict}</p>
+        <div class="nunca-grid">
+          ${col(r.si, '🙋 Yo sí', `+${r.siGain} pts si te tocaba`, true)}
+          ${col(r.nunca, '🙅 Yo nunca', r.nuncaGain > 0 ? `+${r.nuncaGain} pts si te tocaba` : 'Esta vez no puntúa', false)}
+        </div>`;
+      controls = `<div class="controls-hint">Siguiente frase en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente frase →</button>`;
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Fin de los secretitos' }));
+    }
+  }
+
+  /* ---------- PAREJA PERFECTA ---------- */
+  if (g.mode === 'parejas') {
+    progress = g.round ? `Pregunta ${Math.min(g.round, g.totalRounds)} de ${g.totalRounds}` : `${g.totalRounds} preguntas`;
+    if (g.phase === 'intro') {
+      const pairsHtml = (g.groups || []).map((grp, i) => `
+        <div class="pair-card pop" style="animation-delay:${i * 0.06}s">
+          ${grp.map((p) => `${avatarHtml(p, 'avatar--lg')}<span>${esc(p.name)}</span>`).join('<span class="pair-card__x">💘</span>')}
+        </div>`).join('');
+      body = `
+        <div class="stage-center pop">
+          <span class="big-emoji">${meta.emoji}</span>
+          <p class="eyebrow">${esc(meta.tag)}</p>
+          <h2 class="stage-title">${esc(meta.name)}</h2>
+          <p class="stage-lead">Parejas al azar. Cada ronda, uno responde lo que él mismo elegiría y el otro intenta adivinar qué contestará su pareja. Si coinciden, +150 para cada uno.</p>
+          <div class="pair-row">${pairsHtml}</div>
+          <p class="intro-hint">Sacad los móviles…</p>
+        </div>`;
+    } else if (g.phase === 'answer') {
+      body = `
+        <div class="q-head"><span class="tag tag--violet">Pareja perfecta</span><span class="q-count">Pregunta ${g.round} de ${g.totalRounds}</span></div>
+        <h2 class="q-text">${esc(g.text || '')}</h2>
+        <div class="duel">
+          <div class="duel__opt duel__opt--a"><span class="option__letter">A</span><span>${esc(g.a || '')}</span></div>
+          <span class="duel__vs">VS</span>
+          <div class="duel__opt duel__opt--b"><span class="option__letter">B</span><span>${esc(g.b || '')}</span></div>
+        </div>
+        <div class="lineup">${(g.lineup || []).map((l) => `
+          <div class="lineup__item pop">
+            ${l.subject ? `${avatarHtml(l.subject, 'avatar--sm')}<span>${esc(l.subject.name)}</span>` : ''}
+            <span class="lineup__arrow">elige ↔</span>
+            ${l.guessers.map((p) => `${avatarHtml(p, 'avatar--sm')}<span>${esc(p.name)}</span>`).join('')}
+          </div>`).join('')}</div>
+        <div class="wait-line big"><span class="wait-count">✋ <b>${g.answeredCount}</b> / ${g.connectedCount}</span><span>respondiendo en el móvil…</span></div>`;
+      controls = `<div class="controls-hint">Cuando respondan todos se revela si os conocéis.</div><button class="btn btn--dark" type="button" data-host-action="next">Revelar ya ⏭</button>`;
+    } else if (g.phase === 'reveal' && g.result) {
+      const r = g.result;
+      const optText = (val) => esc(val === 'a' ? r.a : r.b);
+      body = `
+        <div class="q-head"><span class="tag tag--violet">¿Coinciden?</span><span class="q-count">Pregunta ${g.round} de ${g.totalRounds}</span></div>
+        <h2 class="q-text q-text--small">${esc(r.text)}</h2>
+        <div class="duel duel--small">
+          <div class="duel__opt duel__opt--a"><span class="option__letter">A</span><span>${esc(r.a)}</span></div>
+          <span class="duel__vs">VS</span>
+          <div class="duel__opt duel__opt--b"><span class="option__letter">B</span><span>${esc(r.b)}</span></div>
+        </div>
+        <div class="pair-results">
+          ${(r.results || []).map((res) => `
+            <div class="pair-result pop">
+              <div class="pair-result__people">
+                ${avatarHtml({ name: res.subjectName, avatar: res.subjectAvatar }, 'avatar--lg')}
+                <div class="pair-result__names"><b>${esc(res.subjectName)}</b><small>${res.subjectAnswer ? `eligió «${optText(res.subjectAnswer)}»` : 'no respondió'}</small></div>
+                ${res.subjectGain > 0 ? `<span class="pair-result__gain">+${res.subjectGain}</span>` : ''}
+              </div>
+              <div class="pair-result__guessers">
+                ${res.guessers.map((gu) => `
+                  <div class="guesser ${gu.match ? 'is-match' : ''}">
+                    ${avatarHtml(gu, 'avatar--sm')}
+                    <span>${esc(gu.name)}</span>
+                    <small>${gu.answer ? `dijo «${optText(gu.answer)}»` : 'sin respuesta'}</small>
+                    <b>${gu.match ? `💘 +${gu.gain}` : '💔'}</b>
+                  </div>`).join('') || '<span class="hint">Sin pareja de juego esta ronda.</span>'}
+              </div>
+            </div>`).join('')}
+        </div>`;
+      controls = `<div class="controls-hint">Siguiente pregunta en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente pregunta →</button>`;
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Fin de las parejas' }));
+    }
+  }
+
+  /* ---------- RETOS EN PAREJA ---------- */
+  if (g.mode === 'retos') {
+    progress = g.round ? `Reto ${Math.min(g.round, g.totalRounds)} de ${g.totalRounds}` : `${g.totalRounds} retos`;
+    if (g.phase === 'intro') {
+      const groupsHtml = (g.groups || []).map((grp, i) => `
+        <div class="pair-card pop" style="animation-delay:${i * 0.06}s">
+          ${grp.map((p) => `${avatarHtml(p, 'avatar--lg')}<span>${esc(p.name)}</span>`).join('<span class="pair-card__x">🤝</span>')}
+        </div>`).join('');
+      body = `
+        <div class="stage-center pop">
+          <span class="big-emoji">${meta.emoji}</span>
+          <p class="eyebrow">${esc(meta.tag)}</p>
+          <h2 class="stage-title">${esc(meta.name)}</h2>
+          <p class="stage-lead">Estas son las parejas. Por turnos, una sale a actuar con un reto disparatado mientras el resto mira… y luego vota 🔥 Épico o 😐 Meh desde el móvil.</p>
+          <div class="pair-row">${groupsHtml}</div>
+          <p class="intro-hint">Sacad los móviles…</p>
+        </div>`;
+    } else if (g.phase === 'perform') {
+      body = `
+        <div class="q-head"><span class="tag tag--pink">Reto ${g.round} de ${g.totalRounds}</span><span class="q-count">${g.eligibleCount} ${plural(g.eligibleCount, 'jurado', 'jurados')} esperando</span></div>
+        <div class="retos-stage">
+          <div class="retos-who pop">
+            <p class="eyebrow">Sale a actuar</p>
+            <div class="retos-who__people">${(g.group || []).map((p) => `<div class="retos-who__person">${avatarHtml(p, 'avatar--xl')}<span>${esc(p.name)}</span></div>`).join('')}</div>
+          </div>
+          <div class="retos-challenge pop">
+            <span class="big-emoji">🎭</span>
+            <p class="eyebrow">Su reto</p>
+            <h2 class="q-text q-text--small">${esc(g.challenge || '')}</h2>
+          </div>
+        </div>`;
+      controls = `<div class="controls-hint">Cuando terminen de actuar, abrid la votación del jurado.</div><button class="btn btn--dark" type="button" data-host-action="next">A votar →</button>`;
+    } else if (g.phase === 'vote') {
+      body = `
+        <div class="q-head"><span class="tag tag--pink">Reto ${g.round} de ${g.totalRounds}</span><span class="q-count">¿Épico o Meh?</span></div>
+        <div class="retos-who retos-who--compact pop">${(g.group || []).map((p) => `<div class="retos-who__person">${avatarHtml(p, 'avatar--lg')}<span>${esc(p.name)}</span></div>`).join('')}</div>
+        <h2 class="q-text q-text--small center">${esc(g.challenge || '')}</h2>
+        <div class="wait-line big"><span class="wait-count">✋ <b>${g.votesCount}</b> / ${g.eligibleCount}</span><span>votando en el móvil…</span></div>`;
+      controls = `<div class="controls-hint">🔥 Épico = +200 para la pareja · 😐 Meh = +80. El grupo vota en su móvil.</div><button class="btn btn--dark" type="button" data-host-action="next">Revelar votos ⏭</button>`;
+    } else if (g.phase === 'reveal' && g.result) {
+      const r = g.result;
+      body = `
+        <div class="q-head"><span class="tag tag--pink">Veredicto del jurado</span><span class="q-count">Reto ${g.round} de ${g.totalRounds}</span></div>
+        <div class="retos-verdict ${r.epic ? 'is-epic' : 'is-meh'} pop">
+          <span class="retos-verdict__emoji">${r.epic ? '🔥' : '😐'}</span>
+          <h2 class="done-title center">${r.epic ? '¡Épico!' : 'Meh…'}</h2>
+          <p class="stage-lead center">${r.forced ? 'No quedaba jurado: se da por épico.' : `${r.epicVotes} ${plural(r.epicVotes, 'voto épico', 'votos épicos')} · ${r.mehVotes} ${plural(r.mehVotes, 'meh', 'mehs')}`}</p>
+          <div class="gains">${(r.members || []).map((m) => `<span class="gain-chip pop">${avatarHtml(m, 'avatar--xs')}<span>${esc(m.name)}</span><b>+${m.gain}</b></span>`).join('')}</div>
+        </div>
+        <p class="hint center">Reto: ${esc(g.challenge || '')}</p>`;
+      controls = `<div class="controls-hint">Siguiente reto en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente reto →</button>`;
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: '¡Grandes artistas!' }));
+    }
+  }
+
   /* ---------- Cabecera del escenario ---------- */
+  const stageDone = g.phase === 'done' || Boolean(party?.finished);
   els.stageTop.innerHTML = `
     <div class="stage-top__left">
       <span class="mode-pill mode-pill--${meta.color}">${meta.emoji} ${esc(meta.name)}</span>
@@ -506,10 +681,10 @@ function renderStage(s) {
     </div>
     <div class="stage-top__right">
       ${g.endsAt ? `<span class="timer" id="stage-timer"><span class="timer-value">0:00</span></span>` : ''}
-      <button class="btn btn--sm btn--ghost" type="button" data-host-action="lobby">${g.phase === 'done' ? 'Elegir otro modo' : 'Salir al lobby'}</button>
+      <button class="btn btn--sm btn--ghost" type="button" data-host-action="lobby">${stageDone ? 'Elegir otro modo' : 'Salir al lobby'}</button>
     </div>`;
 
-  els.stageBody.innerHTML = body;
+  els.stageBody.innerHTML = `${party ? renderPartyStrip(party) : ''}${body}`;
   els.stageControls.innerHTML = controls;
   els.stageControls.hidden = !controls;
   els.stageBody.scrollTop = 0;
@@ -518,6 +693,34 @@ function renderStage(s) {
 }
 
 /* ---------------------------------------------------------------- Plantillas */
+
+/** Barra superior del Modo Fiesta: prueba actual y plan de pruebas. */
+function renderPartyStrip(party) {
+  const meta = party.currentMode ? MODE_BY_ID[party.currentMode] : null;
+  const chips = party.plan.map((id, i) => {
+    const m = MODE_BY_ID[id];
+    const cls = party.finished || i < party.step ? 'is-done' : i === party.step ? 'is-now' : '';
+    return `<span class="party-chip ${cls}" title="${esc(m?.name || id)}">${m?.emoji || '🎲'}</span>`;
+  }).join('');
+  return `
+    <div class="party-strip">
+      <div class="party-strip__left">
+        <span class="party-strip__title">🎉 Modo Fiesta</span>
+        <span class="party-strip__step">${party.finished
+          ? '¡Fiesta completada!'
+          : `Prueba ${party.step + 1} de ${party.total}${meta ? ` · ${esc(meta.name)}` : ''}`}</span>
+      </div>
+      <div class="party-strip__chips">${chips}</div>
+    </div>`;
+}
+
+/** Botones de fin de prueba en Modo Fiesta. */
+function partyControls(party) {
+  if (party.finished) {
+    return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--lime" type="button" data-host-action="repeat" data-mode="party">🔁 Repetir la fiesta</button>`;
+  }
+  return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Salir al lobby</button><button class="btn btn--lime" type="button" data-host-action="next">${party.isLast ? '🏁 Terminar la fiesta' : 'Siguiente prueba →'}</button>`;
+}
 
 function introHtml(meta, lead, rules) {
   return `
@@ -569,13 +772,23 @@ function sidoSummaryHtml(results) {
 /** Escenario de fin de partida: título, nota, extra y clasificación acumulada. */
 function doneStage(s, g, { title, note = '', extra = '' }) {
   const meta = MODE_BY_ID[g.mode];
+  const party = s.party || null;
+  if (party) {
+    if (party.finished) {
+      title = '🏆 Fin de la fiesta';
+      note = 'Siete pruebas, una sola cuadrilla. Esta es la clasificación final de la fiesta.';
+    } else {
+      const nextMeta = MODE_BY_ID[party.plan[party.step + 1]];
+      note = note || `Prueba ${party.step + 1} de ${party.total} superada.${nextMeta ? ` Siguiente: ${nextMeta.emoji} ${nextMeta.name}.` : ''}`;
+    }
+  }
   const sorted = sortByScore(s.players);
   const top = sorted.slice(0, 3);
   const hasScores = (top[0]?.score || 0) > 0;
 
   const body = `
     <div class="done-wrap pop">
-      <p class="eyebrow center">${meta.emoji} ${esc(meta.name)} · fin</p>
+      <p class="eyebrow center">${party ? '🎉 Modo Fiesta' : `${meta.emoji} ${esc(meta.name)}`} · fin</p>
       <h2 class="done-title center">${esc(title)}</h2>
       ${note ? `<p class="stage-lead center">${esc(note)}</p>` : ''}
       ${extra}
@@ -598,7 +811,9 @@ function doneStage(s, g, { title, note = '', extra = '' }) {
         </div>` : `<div class="stage-center"><span class="big-emoji">🤗</span><p class="stage-lead">Nadie ha puntuado todavía. Lo importante es lo que habéis descubierto.</p></div>`}
     </div>`;
 
-  const controls = `
+  const controls = party
+    ? partyControls(party)
+    : `
     <button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button>
     <button class="btn btn--lime" type="button" data-host-action="repeat" data-mode="${g.mode}">🔁 Repetir ${esc(meta.name)}</button>`;
 
