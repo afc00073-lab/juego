@@ -41,6 +41,7 @@ Cada modo tiene una **introducción hablada** en español (voz del navegador) co
 ### Extras
 
 - **Rondas de 3 a 20** en los modos principales (trivial, ¿quién es más?, yo nunca, pareja perfecta), con botones rápidos de 3, 5, 8, 12, 16 y 20.
+- **Más de 1.000 preguntas y retos**: 270 de trivial, 130 de «¿quién es más?», 91 confesiones, 80 de yo nunca, 75 retos en pareja, 72 retos para la foto, 69 dilemas de pareja, 113 preguntas para conocerse, 62 palabras de impostor y 54 datos de mentira piadosa. Con mucho sabor español: historia, comunidades, gastronomía, fiestas, flamenco, deporte, cine y expresiones de aquí.
 - **Estudio de personaje**: avatar con emoji + fondo, o foto de cámara / archivo con filtros de color y de deformación facial (bigote, gafas, corona, fiesta, caos, vintage, fuego, pez, cabezón, bizco, cachetón, ondas, remolino, espejito, enanito, estirado, marciano) y emojis pegados que se arrastran, escalan y se quitan. Se puede editar también desde el lobby.
 - **Fotos cuadradas** en modo selfie y **lienzo de dibujo** (colores, grosores, deshacer, limpiar) que exporta la foto intervenida.
 - **Reacciones**: el móvil lanza emojis flotantes a la pantalla del anfitrión.
