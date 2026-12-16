@@ -1956,3 +1956,10 @@ body.editor-open {
 .music-btn { position: fixed; right: 10px; bottom: 92px; z-index: 40; width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; background: #241640cc; font-size: 20px; }
 
 .music-btn { position: fixed; right: 10px; bottom: 92px; z-index: 40; width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; background: #241640cc; font-size: 20px; }
+
+.mv-full { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; background: #150c2e; overflow: hidden; touch-action: none; user-select: none; }
+.mv-full .phone-q { margin: 0; font-size: 20px; }
+.mv-full .phone-hint { margin: 0; font-size: 13px; text-align: center; }
+.mv-full .mv-canvas { width: min(100vw - 12px, (100dvh - 150px) * 320 / 420); height: auto; max-width: none; max-height: none; aspect-ratio: 320 / 420; touch-action: none; }
+.mv-full .btn { flex: none; width: min(100%, 420px); }
+body.mv-playing .reaction-bar, body.mv-playing .music-btn { display: none; }

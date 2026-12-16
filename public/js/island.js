@@ -4,6 +4,7 @@ import { esc, avatarHtml } from './shared.js';
 import { buildScene, zoneOf, ZONES } from './board3d.js';
 import { makeFigure } from './figures.js';
 import { createDiceScene } from './dice3d.js';
+import { stageEvent } from './events3d.js';
 import { createPresenter, pick, LINES, MEMES } from './presenter.js';
 import { SAY } from './lines.js';
 import { RULES } from './rules.js';
@@ -182,12 +183,21 @@ function meme(w, good) {
 async function disaster(w, ev) {
   w.busy = true;
   paint(w);
-  const good = ev.kind === 'duelo' ? ev.good : ev.kind === 'cocos' || ev.kind === 'marea';
-  w.fx(ev.kind === 'duelo' ? (good ? 'fiesta' : 'pirata') : ev.kind);
-  sfx({ volcan: 'boom', cocos: 'good', pirata: 'horn', marea: 'splash', duelo: good ? 'win' : 'bad' }[ev.kind]);
+  const good = ev.kind === 'duelo' ? ev.good : ev.kind === 'marea' || ev.kind === 'aguila';
+  const sound = { volcan: 'boom', cocos: 'bad', pirata: 'horn', marea: 'splash', aguila: 'boing', duelo: good ? 'win' : 'bad' }[ev.kind];
+  if (ev.kind === 'duelo') w.fx(good ? 'fiesta' : 'pirata');
+  else if (ev.kind === 'volcan') w.fx('volcan');
+  sfx(sound);
   meme(w, good);
   w.host.say(ev.kind, ev.text, 'shake');
-  await banner(w, `<div class="isle3d__card ${good ? 'is-good' : 'is-bad'}"><h2>${esc(ev.title)}</h2><p>${esc(ev.text)}</p></div>`, 3800);
+  await banner(w, `<div class="isle3d__card ${good ? 'is-good' : 'is-bad'}"><h2>${esc(ev.title)}</h2><p>${esc(ev.text)}</p></div>`, 2800);
+  const victims = ev.moves.map((m) => w.tokens.get(m.id)).filter(Boolean);
+  if (ev.kind !== 'duelo' && victims.length) {
+    w.tour = 0;
+    w.follow = ev.moves[0].id;
+    await wait(900);
+    await stageEvent(w.scene, ev.kind, victims, () => sfx(sound));
+  }
   for (const m of ev.moves) { w.follow = m.id; await hop(w, m.id, m.to); }
   w.pos = { ...w.party.positions };
   layout(w);

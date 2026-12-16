@@ -1,4 +1,5 @@
 import { splash } from './splash.js';
+import { MIM, mimBanner } from './mim.js';
 import { renderIsland } from './island.js';
 import {
   socket, $, $$, esc, avatarHtml, toast, copyText, confetti, startTimer,
@@ -885,9 +886,9 @@ function renderStage(s) {
     } else if (g.phase === 'done') {
       ({ body, controls } = doneStage(s, g, { title: 'Móviles a salvo' }));
     } else {
-      const name = { agitar: '🍹 La coctelera', saltos: '🐸 Salta, salta', coches: '🏎️ Coches locos', cocos: '🥥 Caza cocos', volcan: '🌋 Huye de la lava', torre: '🗼 Torre de cocos' }[g.kind];
+      const name = { agitar: '🍹 La coctelera', saltos: '🐸 Salta, salta', coches: '🏎️ Coches locos', cocos: '🥥 Caza cocos', volcan: '🌋 Huye de la lava', torre: '🗼 Torre de cocos', tira: '🪢 Tira y afloja', globo: '🎈 Infla el globo', escondite: '🌴 El escondite' }[g.kind];
       const rows = g.phase === 'result' ? g.results : [...g.live].sort((a, b) => b.value - a.value);
-      body = `<div class="stage-center"><h2 class="stage-title">${name}</h2>${g.versus ? `<p class="stage-lead">${esc(g.versus.label)}</p>` : ''}${g.phase === 'result' && g.versus?.outcome ? `<h2 class="stage-title pop">${esc(g.versus.outcome.title)}</h2><p class="stage-lead">${esc(g.versus.outcome.text)}</p>` : ''}<div class="score-list">${rows.map((r, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}">${avatarHtml(r, 'avatar--sm')}<span class="score-row__name">${esc(r.name)}</span><span class="mv-bar"><i style="width:${Math.min(100, r.value / 10)}%"></i></span><b>${g.phase === 'result' ? `+${r.points}` : r.value}</b></div>`).join('')}</div></div>`;
+      body = `<div class="stage-center"><h2 class="stage-title">${name}</h2>${g.versus ? `<p class="stage-lead">${esc(g.versus.label)}</p>` : ''}${g.phase === 'result' && g.versus?.outcome ? `<h2 class="stage-title pop">${esc(g.versus.outcome.title)}</h2><p class="stage-lead">${esc(g.versus.outcome.text)}</p>` : ''}${g.kind === 'tira' && g.phase === 'play' ? ropeHtml(g) : ''}${g.hide && g.phase === 'play' ? hideHtml(g.hide) : ''}<div class="score-list" ${g.hide && g.phase === 'play' ? 'hidden' : ''}>${rows.map((r, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}">${avatarHtml(r, 'avatar--sm')}<span class="score-row__name">${esc(r.name)}</span><span class="mv-bar"><i style="width:${Math.min(100, r.value / 10)}%"></i></span><b>${g.phase === 'result' ? `+${r.points}` : r.value}</b></div>`).join('')}</div></div>`;
       controls = '<button class="btn btn--lime" type="button" data-host-action="next">Siguiente →</button>';
     }
   }
@@ -900,10 +901,9 @@ function renderStage(s) {
     } else if (g.phase === 'done') {
       ({ body, controls } = doneStage(s, g, { title: 'Se cierra el telón' }));
     } else {
-      const how = { mimica: '🤐 Mímica: sin un solo sonido', tabu: '🚫 Tabú: describe sin decir las prohibidas', cine: '🎬 Cine: explica la sinopsis mal y que adivinen' }[g.kind];
-      body = `<div class="stage-center pop">${avatarHtml(g.actor, 'avatar--xl')}
-        <h2 class="stage-title">${esc(g.actor?.name || '')}</h2><p class="stage-lead">${how}</p>
-        ${g.phase === 'result' ? `<p class="stage-title">${g.ok ? '✅ ¡Conseguido!' : '❌ ¡Fallo!'}</p><p class="stage-lead">Era: <b>${esc(g.answer)}</b></p>` : `<p class="intro-hint">${g.phase === 'ready' ? 'Mira tu carta y pulsa Empezar.' : '¡Adivinad!'}</p>`}</div>`;
+      body = `<div class="stage-center pop">${mimBanner(g.kind, 'rest')}${avatarHtml(g.actor, 'avatar--xl')}
+        <h2 class="stage-title">${g.phase === 'result' ? esc(g.actor?.name || '') : `Actúa ${esc(g.actor?.name || '')}`}</h2>
+        ${g.phase === 'result' ? `<p class="stage-title">${g.ok ? '✅ ¡Conseguido!' : '❌ ¡Fallo!'}</p><p class="stage-lead">Era: <b>${esc(g.answer)}</b></p>` : `<p class="intro-hint">${g.phase === 'ready' ? `${MIM[g.kind].icon} Mira tu móvil y pulsa Empezar.` : '¡Adivinad!'}</p>`}</div>`;
       controls = `<button class="btn btn--lime" type="button" data-host-action="next">${g.phase === 'result' ? 'Siguiente →' : 'Saltar turno'}</button>`;
     }
   }
@@ -975,6 +975,29 @@ function renderPartyBoard(s) {
     </div>`;
 
   els.stageBody.scrollTop = 0;
+}
+
+/** La cuerda: se la lleva quien más pulsa (contra varios cuenta la media). */
+function ropeHtml(g) {
+  const hero = g.versus?.hero;
+  const duel = g.versus?.type === '1v1';
+  const left = duel ? g.live[0] : g.live.find((p) => p.id === hero);
+  const right = g.live.filter((p) => p !== left);
+  const avg = right.reduce((t, p) => t + p.value, 0) / Math.max(1, right.length);
+  const at = Math.max(5, Math.min(95, 50 - ((left?.value ?? 0) - avg) / 4));
+  return `<div class="rope"><b>⬅️ ${esc(left?.name || '')}</b><i style="left:${at}%">🎀</i><b>${esc(duel ? right[0]?.name || '' : 'Todos')} ➡️</b></div>`;
+}
+
+function hideHtml(hide) {
+  const show = hide.stage === 'show';
+  const spots = Array.from({ length: hide.spots }, (_, i) => {
+    const shots = hide.shots.filter((s) => s.spot === i);
+    const hero = show && hide.at === i;
+    return `<div class="hide-spot ${hero ? 'is-hero' : ''}">${hero ? (shots.length ? '🤕' : '😎') : '🌴'}<small>${i + 1}</small><small>${shots.map((s) => `🥥 ${esc(s.name)}`).join('<br>')}</small></div>`;
+  }).join('');
+  const found = show && hide.shots.some((s) => s.spot === hide.at);
+  const text = show ? (found ? `💥 ¡Cocotazo a ${esc(hide.heroName)}!` : `😎 ¡${esc(hide.heroName)} se ha librado!`) : `${esc(hide.heroName)} elige escondite y los demás apuntan (${hide.picked} listos)`;
+  return `<p class="stage-lead">Ronda ${hide.turn} de ${hide.turns} · ${text}</p><div class="hide-row">${spots}</div><p class="stage-lead">Se ha librado ${hide.survived} ${hide.survived === 1 ? 'vez' : 'veces'} · con 2 gana</p>`;
 }
 
 function introHtml(meta, lead, rules) {

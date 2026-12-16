@@ -1,4 +1,5 @@
 import { splash } from './splash.js';
+import { mimBanner } from './mim.js';
 import { mountThrow, mountMotionGame, stopSensors } from './phone-party.js';
 import { phoneMusic } from './phone-music.js';
 import {
@@ -380,7 +381,7 @@ function updateChrome() {
     (state.game.mode === 'foto' && ['selfie', 'draw'].includes(state.game.phase)) ||
     (state.game.mode === 'sido' && state.game.phase === 'write')
   );
-  reactionBar.hidden = !inApp || hideForFocus;
+  reactionBar.hidden = !inApp || hideForFocus || state.game?.mode === 'movil';
 }
 
 /* ---------------------------------------------------------------- Constructores de vista */
@@ -737,6 +738,28 @@ function buildMovil(s) {
     stopSensors();
     return { html: head + waitCard('🍿', g.versus.label, 'Te toca mirar y meter presión.') };
   }
+  if (g.phase === 'play' && g.kind === 'escondite') {
+    stopSensors();
+    const view = (gg) => {
+      const h = gg.hide;
+      const hidden = h.hero === s.you.id;
+      if (h.stage === 'show') {
+        const found = h.shots.some((x) => x.spot === h.at);
+        return `<h1 class="phone-q phone-q--sm">${found ? '💥 ¡Cocotazo!' : '😎 ¡Se ha librado!'}</h1><p class="phone-hint">${esc(h.heroName)} estaba en la palmera ${h.at + 1}.</p>`;
+      }
+      return `<h1 class="phone-q phone-q--sm">${hidden ? '🙈 ¿Dónde te escondes?' : `🥥 ¿Dónde está ${esc(h.heroName)}?`}</h1>
+        <p class="phone-hint">Ronda ${h.turn} de ${h.turns}. ${h.mine === null || h.mine === undefined ? 'Toca una palmera.' : 'Elegido. Puedes cambiarlo hasta que se destape.'}</p>
+        <div class="hide-pick">${Array.from({ length: h.spots }, (_, i) => `<button type="button" data-spot="${i}" class="${h.mine === i ? 'is-mine' : ''}">🌴 ${i + 1}</button>`).join('')}</div>`;
+    };
+    return {
+      html: head + `<div class="phone-card pop" id="hide-box">${view(g)}</div>`,
+      after: () => $('#hide-box').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-spot]');
+        if (b) socket.emit('game:action', { type: 'pick', spot: Number(b.dataset.spot) });
+      }),
+      live: (gg) => { const box = $('#hide-box'); if (box && gg.hide) box.innerHTML = view(gg); }
+    };
+  }
   if (g.phase === 'play') {
     return {
       html: head + (g.versus ? `<p class="phone-hint">${esc(g.versus.label)}</p>` : '') + '<div class="phone-card pop" id="mv-box"></div>',
@@ -794,11 +817,11 @@ function buildMimica(s) {
       const c = g.card;
       const extra = c.kind === 'tabu' ? `<p class="phone-hint">🚫 Prohibido: <b>${esc(c.banned)}</b></p>`
         : c.kind === 'cine' ? `<p class="phone-hint">Cuéntalo así, sin decir el título:<br><b>${esc(c.clue)}</b></p>`
-          : '<p class="phone-hint">🤐 Sin ningún sonido.</p>';
-      body = `<p class="eyebrow">Solo para tus ojos</p><h1 class="phone-q phone-q--sm">${esc(c.text)}</h1>${extra}
+          : '';
+      body = `${mimBanner(c.kind, 'actor')}<p class="eyebrow">Solo para tus ojos</p><h1 class="phone-q phone-q--sm">${esc(c.text)}</h1>${extra}
         ${g.phase === 'ready' ? btn('go', 'btn--pink', '▶ Empezar') : btn('ok', 'btn--lime', '✅ ¡Conseguido!') + btn('fail', 'btn--ghost', '❌ Fallo')}`;
     } else {
-      body = `<h1 class="phone-q phone-q--sm">Actúa ${esc(g.actor?.name || '')}</h1><p class="phone-hint">Adivinadlo en voz alta.</p>
+      body = `${mimBanner(g.kind, 'rest')}<h1 class="phone-q phone-q--sm">Actúa ${esc(g.actor?.name || '')}</h1>
         ${g.phase === 'act' && g.kind === 'tabu' ? btn('fail', 'btn--pink', '🚨 ¡BUZZER! Ha dicho una prohibida') : ''}`;
     }
     return {

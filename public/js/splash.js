@@ -23,14 +23,21 @@ const INFO = {
   coches: ['🏎️', 'Coches locos', 'Toca los lados. ¡Acelera sin parar!', '#e03131'],
   cocos: ['🥥', 'Caza cocos', 'Cocos sí, cangrejos no', '#c77b30'],
   volcan: ['🌋', 'Huye de la lava', 'Toca para saltar (dos veces: doble salto)', '#ff5a1f'],
-  torre: ['🗼', 'Torre de cocos', 'Suelta cada bloque en su sitio', '#c77b30']
+  torre: ['🗼', 'Torre de cocos', 'Suelta cada bloque en su sitio', '#c77b30'],
+  tira: ['🪢', 'Tira y afloja', 'Pulsa izquierda y derecha sin parar', '#e0672b'],
+  globo: ['🎈', 'Infla el globo', 'Mantén para inflar y suelta antes de que explote', '#d63384'],
+  escondite: ['🌴', 'El escondite', 'Uno se esconde y los demás lanzan cocos', '#2f9e56'],
+  'actuar-mimica': ['🤐', 'Toca mímica', 'Solo gestos. ¡Prohibido hablar!', '#ff7a3d'],
+  'actuar-tabu': ['🚫', 'Toca tabú', 'Describe sin decir las palabras prohibidas', '#e03131'],
+  'actuar-cine': ['🎬', 'Toca cine', 'Cuenta mal la peli y que la adivinen', '#7048e8']
 };
 
 let last = '';
 export function splash(g) {
-  const key = g?.mode === 'movil' && g.phase === 'ready' ? g.kind : g?.phase === 'intro' ? g.mode : '';
-  if (key === last) return;
-  last = key;
+  const key = g?.mode === 'movil' && g.phase === 'ready' ? g.kind : g?.mode === 'mimica' && g.phase === 'ready' ? `actuar-${g.kind}` : g?.phase === 'intro' ? g.mode : '';
+  const id = key && `${key}:${g.round ?? 0}`;
+  if (id === last) return;
+  last = id;
   document.querySelector('.splash')?.remove();
   if (!INFO[key]) return;
   const [icon, title, how, color] = INFO[key];

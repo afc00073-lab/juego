@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 
-import { genCode, cleanText, clampInt, normalizeSpicy } from './lib/util.js';
+import { genCode, cleanText, clampInt, normalizeSpicy, shuffle } from './lib/util.js';
 import { putMedia, getMedia, deleteMedia, deleteRoomMedia } from './lib/media.js';
 import games from './lib/games/index.js';
 import { EMOJI_PALETTE } from './lib/content.js';
@@ -181,15 +181,20 @@ function connectedPlayersOf(room) {
 // tablero hasta llegar al final. El estado del minijuego vive en room.game; room.party
 // guarda la posición y la fase (board | playing | finished).
 
-// Las pruebas se van alternando hasta llenar 70 casillas; cada pocas hay un atajo o un resbalón.
-const PARTY_CYCLE = [
-  ['movil', 3, 'Retos de la isla', { set: 'isla' }],
-  ['movil', 3, 'Juegos de móvil'],
-  ['reflejos', 2, 'Duelo de reflejos'], ['saber', 3, 'El Saber es Poder'], ['mimica', 2, 'Mímica, tabú y cine'],
-  ['mentira', 2, 'Mentira piadosa'], ['quien', 3, '¿Quién es más...?'], ['frase', 2, 'Termina la frase'],
-  ['impostor', 2, 'El impostor'], ['nunca', 4, 'Yo nunca'], ['sido', null, '¿Has sido tú?'],
-  ['parejas', 3, 'Pareja perfecta'], ['retos', 2, 'Retos en pareja'], ['foto', null, 'Dibuja la foto']
-];
+// Las pruebas se turnan por tipos (hablar, ingenio, actuar y móvil) en un orden distinto cada fiesta.
+const PARTY_GROUPS = {
+  preguntas: [['quien', 4, '¿Quién es más...?'], ['saber', 4, 'El Saber es Poder'], ['nunca', 5, 'Yo nunca'], ['sido', null, '¿Has sido tú?'], ['parejas', 3, 'Pareja perfecta']],
+  ingenio: [['frase', 3, 'Termina la frase'], ['mentira', 3, 'Mentira piadosa'], ['impostor', 2, 'El impostor']],
+  actuar: [['mimica', null, 'Mímica, tabú y cine'], ['retos', 2, 'Retos en pareja'], ['foto', null, 'Dibuja la foto']],
+  movil: [['movil', 3, 'Retos de la isla', { set: 'isla' }], ['reflejos', 3, 'Duelo de reflejos'], ['movil', 3, 'Juegos de móvil']]
+};
+
+function buildOrder() {
+  const groups = [...shuffle(['preguntas', 'ingenio', 'actuar']), 'movil'];
+  const decks = Object.fromEntries(groups.map((g) => [g, shuffle(PARTY_GROUPS[g])]));
+  return Array.from({ length: 6 }, (_, i) => groups.map((g) => decks[g][i % decks[g].length])).flat();
+}
+
 // Atajos y resbalones repartidos por las 100 casillas.
 const PARTY_JUMPS = { 7: 5, 16: -4, 24: 6, 33: -5, 42: 5, 51: -6, 60: 7, 69: -7, 78: 6, 88: -8, 96: -7 };
 const PARTY_SIZE = 100;
@@ -221,7 +226,7 @@ const BONUS_DICE = { 1: ['gold', 4, 6], 2: ['silver', 2, 4], 3: ['bronze', 1, 3]
 const rnd = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 
 function newParty() {
-  return { id: `${Date.now()}-${rnd(0, 9999)}`, phase: 'board', step: 'challenge', round: 0, turn: 0, positions: {}, ranks: {}, moves: [], move: null, queue: [], active: null, bonus: {}, skip: {}, rules: [], current: null, before: {}, fx: 0, special: null };
+  return { id: `${Date.now()}-${rnd(0, 9999)}`, phase: 'board', step: 'challenge', round: 0, turn: 0, order: buildOrder(), specials: 0, positions: {}, ranks: {}, moves: [], move: null, queue: [], active: null, bonus: {}, skip: {}, rules: [], current: null, before: {}, fx: 0, special: null };
 }
 
 function partyInfo(room) {
@@ -268,8 +273,8 @@ function rollParty(room) {
   if (party.step === 'challenge') {
     let entry;
     do {
-      entry = PARTY_CYCLE[party.round++ % PARTY_CYCLE.length];
-    } while (here.length < games[entry[0]].minPlayers && party.round < PARTY_CYCLE.length * 3);
+      entry = party.order[party.round++ % party.order.length];
+    } while (here.length < games[entry[0]].minPlayers && party.round < party.order.length * 3);
     const [mode, rounds, label, extra] = entry;
     party.before = Object.fromEntries(here.map((p) => [p.id, p.score]));
     party.current = { mode, label };
@@ -280,7 +285,9 @@ function rollParty(room) {
       const p = here[rnd(0, here.length - 1)];
       party.rules.push({ id: `r${party.round}-${p.id}`, player: p.id, name: p.name, text: RULES[rnd(0, RULES.length - 1)], round: party.round });
     }
-    launchGame(room, mode, { ...(rounds ? { rounds } : {}), ...extra });
+    // En mímica actúa cada jugador al menos una vez (entre 3 y 6 turnos).
+    const turns = mode === 'mimica' ? Math.max(3, Math.min(here.length, 6)) : rounds;
+    launchGame(room, mode, { ...(turns ? { rounds: turns } : {}), ...extra });
     return;
   }
 
@@ -310,11 +317,13 @@ function nextThrower(room) {
   if (!party.active) {
     party.step = 'challenge';
     const here = [...room.players.values()].filter((p) => p.connected);
-    const luck = Math.random();
-    if (here.length > 1 && luck < 0.35) {
-      party.special = { type: ['1v1', '1vall', 'coop'][rnd(0, 2)], player: here[rnd(0, here.length - 1)].id };
+    // Al acabar cada ronda se alterna: un reto especial y un suceso en el mapa.
+    if (here.length > 1 && party.round % 2 === 1) {
+      const types = here.length > 2 ? ['1vall', '1v1', 'coop'] : ['1v1', 'coop'];
+      const n = party.specials++;
+      party.special = { type: types[n % types.length], player: here[n % here.length].id };
       if (startSpecial(room)) return;
-    } else if (luck < 0.65) islandEvent(room);
+    } else islandEvent(room);
   }
   broadcast(room);
 }
@@ -344,11 +353,13 @@ function islandEvent(room) {
   const lead = Math.max(0, ...ids.map(at));
   const last = Math.min(...ids.map(at));
   const list = [
-    { kind: 'volcan', title: '🌋 ¡Erupción!', text: 'Los que han pasado de la casilla 50 bajan 6', hit: ids.filter((id) => at(id) > 50), n: -6 },
-    { kind: 'cocos', title: '🥥 Lluvia de cocos', text: 'Del susto todos corren 3 casillas', hit: ids, n: 3 },
-    { kind: 'pirata', title: '🏴‍☠️ Abordaje pirata', text: 'Los piratas le quitan 8 casillas a quien va primero', hit: ids.filter((id) => lead > 0 && at(id) === lead), n: -8 },
-    { kind: 'marea', title: '🌊 Marea alta', text: 'Una ola empuja 7 casillas a los que van últimos', hit: ids.filter((id) => at(id) === last), n: 7 }
-  ].filter((e) => e.hit.length);
+    { kind: 'volcan', title: '🌋 ¡Erupción!', text: 'Caen bolas de lava sobre los que están arriba: bajan 6', hit: ids.filter((id) => at(id) > 45), n: -6 },
+    { kind: 'cocos', title: '🥥 ¡Cocotazo!', text: 'Un coco en la cabeza: retroceden 3 mareados', hit: shuffle(ids.filter((id) => at(id) > 0)).slice(0, 2), n: -3 },
+    { kind: 'pirata', title: '🏴‍☠️ Ataque pirata', text: 'El barco cañonea a quien va primero: retrocede 8', hit: ids.filter((id) => lead > 0 && at(id) === lead), n: -8 },
+    { kind: 'marea', title: '🌊 La gran ola', text: 'Una ola arrastra 7 casillas adelante a los últimos', hit: ids.filter((id) => at(id) === last), n: 7 },
+    { kind: 'aguila', title: '🦅 El águila gigante', text: 'Agarra a alguien y lo suelta 6 casillas más allá', hit: shuffle(ids.filter((id) => at(id) !== lead)).slice(0, 1), n: 6 }
+  ].filter((e) => e.hit.length && e.kind !== party.island?.kind);
+  if (!list.length) return;
   const ev = list[rnd(0, list.length - 1)];
   const moves = ev.hit.map((id) => ({ id, from: at(id), to: clampPos(at(id) + ev.n) }));
   for (const m of moves) party.positions[m.id] = m.to;

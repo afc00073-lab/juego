@@ -523,6 +523,11 @@ async function main() {
       p3.emit('game:action', { type: 'tap' });
     } else if (g.phase === 'reveal' || (g.mode === 'quien' && g.phase === 'vote') || ((g.mode === 'mimica' || g.mode === 'movil') && g.phase !== 'intro')) {
       host.emit('host:action', { type: 'next' });
+    } else if (g.mode === 'foto' && (g.phase === 'selfie' || g.phase === 'draw')) {
+      for (const pl of players) pl.socket.emit('game:action', g.phase === 'selfie' ? { type: 'photo', data: PNG_1X1 } : { type: 'drawing', data: PNG_1X1 });
+      host.emit('host:action', { type: 'next' });
+    } else if (g.phase !== 'intro') {
+      host.emit('host:action', { type: 'next' });
     }
     s = await moved;
   }
@@ -535,7 +540,7 @@ async function main() {
   host.emit('host:action', { type: 'roll' });
   s = await queued;
   let guardTurns = 0;
-  while (s.party.phase === 'board' && s.party.step === 'roll' && guardTurns++ < 6) {
+  while (s.party.phase === 'board' && s.party.step === 'roll' && guardTurns++ < 20) {
     const who = players.find((pl) => pl.id === s.party.active);
     const thrown = waitHost(host, (x) => x.party?.move, 'fiesta lanzamiento', 15000);
     who.socket.emit('party:throw', { power: 0.8 });
@@ -547,7 +552,7 @@ async function main() {
     host.emit('host:party', { type: 'done', turn: s.party.turn });
     s = await after;
   }
-  assert.equal(s.party.step, 'challenge', 'después viene otro reto');
+  if (s.party.phase === 'board') assert.equal(s.party.step, 'challenge', 'después viene otro reto');
 
   host.emit('host:lobby');
   await waitHost(host, (x) => x.game === null && x.party === null, 'lobby tras fiesta');

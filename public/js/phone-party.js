@@ -67,6 +67,8 @@ const GAMES = {
   cocos: ['🥥 Caza cocos', 'Mueve la cesta: cocos sí, cangrejos no.'],
   volcan: ['🌋 Huye de la lava', 'Toca para saltar las rocas. Dos toques: doble salto.'],
   torre: ['🗼 Torre de cocos', 'Toca para soltar cada bloque justo encima del anterior. ¡Cada vez más rápido!'],
+  tira: ['🪢 Tira y afloja', 'Toca izquierda, derecha, izquierda, derecha... ¡a toda velocidad!'],
+  globo: ['🎈 Infla el globo', 'Mantén pulsado para inflar y suelta para guardar los puntos. Si explota, los pierdes.'],
 };
 const W = 320;
 const H = 420;
@@ -74,6 +76,47 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 // Cada juego: init() crea el estado; step(estado, lienzo, mandos, dt) lo mueve y lo dibuja.
 const RUN = {
+  tira: {
+    init: () => ({ score: 0, last: null, kick: 0 }),
+    tap: (s, px) => {
+      const side = px < W / 2 ? 0 : 1;
+      if (side !== s.last) { s.score += 8; s.last = side; s.kick = 1; }
+    },
+    step(s, x, c, dt) {
+      const next = s.last === 0 ? 1 : 0;
+      for (const side of [0, 1]) {
+        x.fillStyle = side === next ? '#c6ff4d' : '#ffffff22';
+        x.fillRect(side * (W / 2) + 8, 220, W / 2 - 16, 190);
+        x.font = '80px serif'; x.fillStyle = '#fff';
+        x.fillText(side ? '👉' : '👈', side * (W / 2) + W / 4, 345);
+      }
+      x.font = `${90 + s.kick * 30}px serif`; x.fillText('🪢', W / 2 - s.kick * 14, 150);
+      s.kick = Math.max(0, s.kick - dt * 6);
+    }
+  },
+  globo: {
+    init: () => ({ score: 0, size: 0, limit: rnd(50, 130), popped: false, boom: 0 }),
+    step(s, x, c, dt) {
+      const holding = c.px !== null;
+      s.boom -= dt;
+      if (holding && !s.popped) {
+        s.size += dt * 70;
+        if (s.size >= s.limit) { s.size = 0; s.popped = true; s.boom = 0.8; s.limit = rnd(50, 130); c.buzz(200); }
+      } else if (!holding) {
+        if (s.size > 6) { s.score += Math.round(s.size); c.buzz(20); }
+        s.size = 0; s.popped = false;
+      }
+      const r = 30 + s.size;
+      const shake = s.size > 60 ? rnd(-3, 3) : 0;
+      x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(W / 2, 200 + r); x.lineTo(W / 2, 370); x.stroke();
+      x.fillStyle = `hsl(${Math.max(0, 320 - s.size * 2.4)} 85% 58%)`;
+      x.beginPath(); x.ellipse(W / 2 + shake, 200, r * 0.85, r, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#fff6'; x.beginPath(); x.ellipse(W / 2 - r * 0.35, 200 - r * 0.45, r * 0.16, r * 0.24, 0.5, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#fff'; x.font = '900 26px system-ui';
+      if (s.size > 6) x.fillText(`+${Math.round(s.size)}`, W / 2, 210);
+      x.font = '900 24px system-ui'; x.fillText(s.boom > 0 ? '💥 ¡PUM!' : 'Mantén y suelta', W / 2, 400);
+    }
+  },
   agitar: {
     init: () => ({ score: 0, fizz: 0 }),
     shake: (s, f) => { if (f > 6) { s.score += Math.min(12, f / 3); s.fizz = Math.min(2, f / 14); } },
@@ -234,6 +277,13 @@ export function mountMotionGame(box, kind, socket) {
   stopSensors();
   const [title, hint] = GAMES[kind];
   const game = RUN[kind];
+  // El juego ocupa la pantalla entera: sin cabecera ni reacciones que tapen.
+  box.innerHTML = '<p class="phone-hint">Mira la pantalla grande.</p>';
+  const full = document.createElement('div');
+  full.className = 'mv-full';
+  document.body.append(full);
+  document.body.classList.add('mv-playing');
+  box = full;
   box.innerHTML = `<h1 class="phone-q phone-q--sm">${title}</h1><p class="phone-hint">${hint}</p>
     <canvas class="mv-canvas" width="${W}" height="${H}"></canvas>
     <button class="btn ${kind === 'agitar' ? 'btn--lime btn--lg' : 'btn--ghost'} btn--block" type="button" id="mv-on">📳 Activar sensores</button>`;
@@ -282,5 +332,5 @@ export function mountMotionGame(box, kind, socket) {
     frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
-  stop = () => { cancelAnimationFrame(frame); offs.forEach((f) => f()); };
+  stop = () => { cancelAnimationFrame(frame); offs.forEach((f) => f()); full.remove(); document.body.classList.remove('mv-playing'); };
 }
