@@ -208,6 +208,11 @@ async function animate(w, party) {
     await w.dice.roll(move.dice, move.power, () => sfx('dice'));
     await banner(w, `<h2>${move.dice.map((d) => d.value).join(' + ')} = ${move.total}</h2>`, 1100);
     w.dice.clear();
+    if (move.again) {
+      sfx('win');
+      w.fx('fiesta');
+      await banner(w, '<h2>🎲🎲 ¡DOBLE! Vuelves a tirar</h2>', 1600);
+    }
     w.follow = move.id;
     await wait(500);
     await hop(w, move.id, move.landed);
@@ -261,14 +266,15 @@ function narrate(w) {
   const party = w.party;
   const active = w.players.find((p) => p.id === party.active);
   const leader = [...w.players].sort((a, b) => (party.positions[b.id] ?? 0) - (party.positions[a.id] ?? 0))[0];
-  const key = `${party.step}:${party.round}:${party.active}:${party.phase}`;
-  if (key === w.said || w.busy) return;
+  const key = `${party.step}:${party.round}:${party.active}:${party.phase}:${party.turn}`;
+  if (key === w.said || w.busy || (party.active && party.move)) return;
   w.said = key;
   if (party.finished) {
     sfx('win');
     w.fx('fiesta');
     return w.host.say('winner', `¡${leader?.name} conquista la isla! 🏆`, 'spin');
   }
+  if (active && party.again) return w.host.say('again', `¡Doble! ${active.name} vuelve a tirar.`, 'spin');
   if (active) {
     const die = DIE_NAME[party.ranks[active.id]];
     const line = pick(LINES.roll);
@@ -290,7 +296,7 @@ export function shakeDice(power) {
   if (!world || world.busy) return;
   const id = world.party.active;
   const extra = { 1: 'gold', 2: 'silver', 3: 'bronze' }[world.party.ranks[id]];
-  world.dice.shake(power, extra ? ['normal', extra] : ['normal']);
+  world.dice.shake(power, ['normal', extra ?? 'wood']);
   if (Math.random() < 0.4) sfx('dice');
 }
 

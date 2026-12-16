@@ -55,21 +55,25 @@ export function sfx(name, arg) {
   try { FX[name]?.(arg); } catch { /* sin audio */ }
 }
 
-// Música isleña: un compás de marimba que se repite mientras la isla esté en pantalla.
+// Música isleña. El compás sale del reloj, así los móviles y la tele van a la vez.
 let timer = 0;
-let bar = 0;
+const BAR = 1500;
 const CHORDS = [[262, 330, 392], [349, 440, 523], [392, 494, 587], [349, 440, 523]];
-export function music(isVisible) {
+export const unlockAudio = () => ac().resume().catch(() => {});
+
+export function music(isVisible, volume = 1) {
   if (timer) return;
-  timer = setInterval(() => {
-    if (!isVisible()) { clearInterval(timer); timer = 0; return; }
-    if (isMuted()) return;
-    try {
-      const chord = CHORDS[bar++ % CHORDS.length];
-      tone(chord[0] / 2, 500, { type: 'sine', vol: 0.09 });
-      tone(chord[0] / 2, 300, { type: 'sine', vol: 0.07, delay: 750 });
-      [0, 2, 1, 2, 0, 1].forEach((n, i) => tone(chord[n] * (i % 3 ? 1 : 2), 170, { type: 'sine', vol: 0.035, delay: i * 250 }));
-      if (bar % 4 === 0) noise(1200, { vol: 0.05, freq: 500 });
-    } catch { /* sin audio */ }
-  }, 1500);
+  const play = () => {
+    if (!isVisible()) { timer = 0; return; }
+    timer = setTimeout(play, BAR - (Date.now() % BAR) + 5);
+    if (isMuted() || document.hidden || ac().state !== 'running') return;
+    const bar = Math.floor(Date.now() / BAR);
+    const chord = CHORDS[bar % CHORDS.length];
+    const note = (freq, ms, vol, delay = 0) => tone(freq, ms, { type: 'sine', vol: vol * volume, delay });
+    note(chord[0] / 2, 500, 0.09);
+    note(chord[0] / 2, 300, 0.07, 750);
+    [0, 2, 1, 2, 0, 1].forEach((n, i) => note(chord[n] * (i % 3 ? 1 : 2), 170, 0.035, i * 250));
+    if (bar % 4 === 3) noise(1200, { vol: 0.05 * volume, freq: 500 });
+  };
+  timer = setTimeout(play, 10);
 }

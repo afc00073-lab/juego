@@ -31,6 +31,7 @@ export const SAY = {
   'g-coches': '¡Coches locos! Esto cada vez va más rápido.',
   'g-cocos': '¡Caza cocos! Cangrejos no, que pellizcan.',
   'g-volcan': '¡Huye de la lava! ¡Salta las rocas o te quemas el culo!',
+  again: '¡Doble! Vuelves a tirar, qué potra.',
   'g-torre': '¡Torre de cocos! Suelta cada bloque justo encima.',
   duelo: '¡A ver quién puede más, joder!'
 };

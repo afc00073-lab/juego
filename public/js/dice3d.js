@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const SKINS = { normal: ['#ffffff', '#1b1230'], gold: ['#ffc621', '#5a3200'], silver: ['#c3d0df', '#16233a'], bronze: ['#c8773b', '#2e1200'] };
+const SKINS = { normal: ['#ffffff', '#1b1230'], gold: ['#ffc621', '#5a3200'], silver: ['#c3d0df', '#16233a'], bronze: ['#c8773b', '#2e1200'], wood: ['#dcb27a', '#4a2a0c'] };
 const PIPS = { 1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]], 5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]] };
 // Normales de las caras en el orden de materiales de BoxGeometry.
 const NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((n) => new THREE.Vector3(...n));
@@ -26,7 +26,7 @@ function face(type, n) {
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshStandardMaterial({ map: t, roughness: type === 'normal' ? 0.35 : 0.22, metalness: type === 'normal' ? 0 : 0.55 });
+    return new THREE.MeshStandardMaterial({ map: t, roughness: type === 'normal' || type === 'wood' ? 0.4 : 0.22, metalness: type === 'normal' || type === 'wood' ? 0 : 0.55 });
   })());
 }
 

@@ -237,6 +237,7 @@ function partyInfo(room) {
     positions: party.positions,
     ranks: party.ranks,
     move: party.move,
+    again: party.again,
     active: party.active,
     rules: party.rules,
     island: party.island ?? null,
@@ -302,6 +303,10 @@ function nextThrower(room) {
     if (party.skip[id]) delete party.skip[id];
     else if (room.players.get(id)) party.active = id;
   }
+  if (party.active) {
+    party.again = party.redo === party.active;
+    if (party.again) party.redo = null;
+  }
   if (!party.active) {
     party.step = 'challenge';
     const here = [...room.players.values()].filter((p) => p.connected);
@@ -363,6 +368,8 @@ function throwDice(room, power) {
     dice.push({ type, value: rnd(min, max) });
   }
   delete party.bonus[id];
+  // Sin premio, un dado de madera: así todos tiran dos y pueden sacar dobles.
+  if (dice.length < 2) dice.push({ type: 'wood', value: rnd(1, 2) });
   const total = dice.reduce((a, d) => a + d.value, 0);
   const from = party.positions[id] ?? 0;
   const landed = clampPos(from + total);
@@ -408,6 +415,11 @@ function throwDice(room, power) {
     if (move.final != null) party.positions[id] = move.final;
   }
 
+  move.again = new Set(dice.map((d) => d.value)).size < dice.length && (party.positions[id] ?? 0) < PARTY_SIZE;
+  if (move.again) {
+    party.queue.unshift(id);
+    party.redo = id;
+  }
   party.move = move;
   party.turn += 1;
   if ((party.positions[id] ?? 0) >= PARTY_SIZE) {

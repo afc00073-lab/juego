@@ -1,5 +1,6 @@
 import { splash } from './splash.js';
 import { mountThrow, mountMotionGame, stopSensors } from './phone-party.js';
+import { phoneMusic } from './phone-music.js';
 import {
   socket, $, $$, esc, avatarHtml, toast, startTimer, mountReactionBar, loadProfile,
   saveProfile, saveRoom, loadRoom, makePlayerId, sortByScore, plural
@@ -423,7 +424,7 @@ function renderPartyBoardPhone() {
   splash(null);
   const s = state;
   const party = s.party;
-  const key = `party:${party.phase}:${party.turn}:${party.step}:${party.active}:${party.positions[s.you.id]}`;
+  const key = `party:${party.phase}:${Boolean(party.move)}:${party.turn}:${party.step}:${party.active}:${party.positions[s.you.id]}`;
   if (key === lastViewKey) return;
   lastViewKey = key;
   stopSensors();
@@ -437,8 +438,8 @@ function renderPartyBoardPhone() {
   const move = party.move?.id === s.you.id ? party.move : null;
   const myTurn = party.step === 'roll' && party.active === s.you.id && !party.move;
   const rules = party.rules.filter((r) => r.player === s.you.id).map((r) => `📜 Tu norma: ${r.text}`).join(' · ');
-  const extra = { 1: '🥇 Dado de oro extra', 2: '🥈 Dado de plata extra', 3: '🥉 Dado de bronce extra' }[party.ranks[s.you.id]] || '🎲 Dado normal';
-  const title = party.finished ? '¡Isla completada!' : move ? `Has sacado ${move.total}` : myTurn ? `¡Te toca! ${extra}` : party.step === 'roll' ? 'Atento a la pantalla' : 'Prepárate para el reto';
+  const extra = { 1: '🥇 Dado de oro extra', 2: '🥈 Dado de plata extra', 3: '🥉 Dado de bronce extra' }[party.ranks[s.you.id]] || '🪵 Dado de madera extra';
+  const title = party.finished ? '¡Isla completada!' : move ? `Has sacado ${move.total}${move.again ? ' · ¡Doble!' : ''}` : myTurn ? `¡Te toca! ${extra}` : party.step === 'roll' ? 'Atento a la pantalla' : 'Prepárate para el reto';
   screenEl.innerHTML = `
     <div class="game-view fade-in">
       <div class="party-bar"><b>🎉 Isla · casilla ${mine}/${party.total}</b><span>${rank}º en la isla</span></div>
@@ -1720,3 +1721,5 @@ function cleanupPad() {
     pad = null;
   }
 }
+
+phoneMusic();
