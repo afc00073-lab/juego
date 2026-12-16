@@ -1,0 +1,54 @@
+// Cortinilla animada antes de cada juego: rayos, icono gigante, título letra a letra y 3, 2, 1.
+import { esc } from './shared.js';
+import { sfx } from './sfx.js';
+import { playVoice } from './voz.js';
+
+const INFO = {
+  reflejos: ['⚡', 'Duelo de reflejos', 'Cuando cambie la pantalla, ¡toca!', '#ffd000'],
+  saber: ['🧠', 'El saber es poder', 'Acierta antes que nadie', '#00c2ff'],
+  quien: ['👉', '¿Quién es más…?', 'Vota en secreto', '#ff3d8b'],
+  sido: ['🕵️', '¿Has sido tú?', 'Confiesa y adivina', '#7ddc2f'],
+  nunca: ['🙈', 'Yo nunca', 'Sin mentir', '#ff7a3d'],
+  parejas: ['💘', 'Pareja perfecta', 'Adivina qué elegiría', '#a05cff'],
+  retos: ['🎭', 'Retos en pareja', 'Actuad y que os voten', '#ff3d8b'],
+  impostor: ['🕵️‍♂️', 'El impostor', 'Uno no sabe la palabra', '#8b5cff'],
+  mentira: ['🤥', 'Mentira piadosa', 'Cuela tu mentira', '#00bfa5'],
+  conocer: ['💬', 'Para conocerse', 'En voz alta y sin prisa', '#8b5cff'],
+  foto: ['🎨', 'Dibuja la foto', 'Selfie y a destrozarla', '#ff7a3d'],
+  frase: ['✍️', 'Termina la frase', 'La más ingeniosa gana', '#ff3d8b'],
+  mimica: ['🤐', 'Mímica, tabú y cine', 'Mira tu carta secreta', '#ff7a3d'],
+  movil: ['📳', 'Juegos de móvil', 'Agarra bien el teléfono', '#00c2ff'],
+  agitar: ['🍹', 'La coctelera', '¡Solo vale agitar!', '#ff3d8b'],
+  saltos: ['🐸', 'Salta, salta', 'Inclina o pulsa un lado', '#3dbb55'],
+  coches: ['🏎️', 'Coches locos', 'Toca los lados. ¡Acelera sin parar!', '#e03131'],
+  cocos: ['🥥', 'Caza cocos', 'Cocos sí, cangrejos no', '#c77b30'],
+  volcan: ['🌋', 'Huye de la lava', 'Toca para saltar (dos veces: doble salto)', '#ff5a1f'],
+  torre: ['🗼', 'Torre de cocos', 'Suelta cada bloque en su sitio', '#c77b30']
+};
+
+let last = '';
+export function splash(g) {
+  const key = g?.mode === 'movil' && g.phase === 'ready' ? g.kind : g?.phase === 'intro' ? g.mode : '';
+  if (key === last) return;
+  last = key;
+  document.querySelector('.splash')?.remove();
+  if (!INFO[key]) return;
+  const [icon, title, how, color] = INFO[key];
+  const el = document.createElement('div');
+  el.className = 'splash';
+  el.style.setProperty('--c', color);
+  let i = 0;
+  const letters = title.split(' ').map((w) => `<span class="splash__word">${[...w].map((ch) => `<i style="animation-delay:${0.25 + i++ * 0.045}s">${esc(ch)}</i>`).join('')}</span>`).join(' ');
+  el.innerHTML = `<div class="splash__rays"></div>${Array.from({ length: 14 }, (_, n) => `<b class="splash__bit" style="--x:${(n * 37) % 100}vw;--d:${(n % 7) * 0.2}s">${icon}</b>`).join('')}
+    <div class="splash__icon">${icon}</div><h2>${letters}</h2><p>${esc(how)}</p><div class="splash__count"></div>`;
+  document.body.append(el);
+  sfx('boom');
+  sfx('win');
+  if (!document.body.classList.contains('phone') && document.querySelector('#host-main')) playVoice(`g-${key}`);
+  const count = el.querySelector('.splash__count');
+  ['3', '2', '1', '¡YA!'].forEach((n, k) => setTimeout(() => {
+    count.innerHTML = `<span>${n}</span>`;
+    sfx('hop', k * 2);
+  }, 1500 + k * 550));
+  setTimeout(() => el.remove(), 3900);
+}

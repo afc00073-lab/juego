@@ -1,3 +1,5 @@
+import { splash } from './splash.js';
+import { renderIsland } from './island.js';
 import {
   socket, $, $$, esc, avatarHtml, toast, copyText, confetti, startTimer,
   spawnReaction, loadHost, saveHost, sortByScore, plural
@@ -9,7 +11,7 @@ import {
 /* ---------------------------------------------------------------- Datos de modos */
 
 const MODES = [
-  { id: 'party', name: 'Modo Fiesta', emoji: '🎉', tag: 'De todo', color: 'orange', short: 'La isla de la previa: un tablero de 15 casillas con minijuegos, pruebas y sorpresas.' },
+  { id: 'party', name: 'Modo Fiesta', emoji: '🎉', tag: 'De todo', color: 'orange', short: 'La isla de la previa: un tablero de 140 casillas con minijuegos, pruebas y sorpresas.' },
   { id: 'saber', name: 'El Saber es Poder', emoji: '🧠', tag: 'Trivial', color: 'cyan', short: 'Preguntas de verdad, respuestas a toda velocidad.' },
   { id: 'quien', name: '¿Quién es más...?', emoji: '👉', tag: 'Votación', color: 'pink', short: 'Votad en secreto y descubrid a quién señala el grupo.' },
   { id: 'sido', name: '¿Has sido tú?', emoji: '🕵️', tag: 'Confesiones', color: 'lime', short: 'Confesiones anónimas. El grupo intenta adivinar quién las escribió.' },
@@ -19,10 +21,14 @@ const MODES = [
   { id: 'impostor', name: 'El impostor', emoji: '🕵️‍♂️', tag: 'Deducción', color: 'violet', short: 'Todos conocen la palabra secreta menos uno. Dad pistas y descubrid al impostor.' },
   { id: 'mentira', name: 'Mentira piadosa', emoji: '🤥', tag: 'Faroles', color: 'cyan', short: 'Inventa una respuesta falsa, cuela tu mentira y adivina la verdad.' },
   { id: 'reflejos', name: 'Duelo de reflejos', emoji: '⚡', tag: 'Velocidad', color: 'lime', short: 'Espera la señal y toca el más rápido. Anda que no hay piques.' },
+  { id: 'frase', name: 'Termina la frase', emoji: '✍️', tag: 'Ingenio', color: 'pink', short: 'Completad una frase sobre alguien y votad la mejor.' },
+  { id: 'movil', name: 'Juegos de móvil', emoji: '📳', tag: 'Sensores', color: 'cyan', short: 'Agita, salta de nube en nube y esquiva coches.' },
+  { id: 'mimica', name: 'Mímica, tabú y cine', emoji: '🤐', tag: 'Actuar', color: 'orange', short: 'Carta secreta en tu móvil: actúa, describe o cuenta mal una peli.' },
   { id: 'conocer', name: 'Preguntas para conocerse', emoji: '💬', tag: 'Charla', color: 'violet', short: 'Preguntas buenas de verdad, en voz alta y sin prisa.' },
   { id: 'foto', name: 'Dibuja la foto', emoji: '🎨', tag: 'Fotos', color: 'orange', short: 'Selfie con reto y filtro; otro la interviene y el grupo vota.' }
 ];
 const MODE_BY_ID = Object.fromEntries(MODES.map((m) => [m.id, m]));
+const JUMPS = { evento: { emoji: '❓', color: 'violet' }, norma: { emoji: '📜', color: 'pink' }, casilla: { emoji: '⭕', color: 'orange' }, atajo: { emoji: '🚀', color: 'lime' }, resbalon: { emoji: '🍌', color: 'pink' } };
 const LETTERS = ['A', 'B', 'C', 'D'];
 const LEVEL_LABEL = { suave: 'Ligera', profundo: 'Profunda', picante: 'Picante 🔥' };
 
@@ -37,6 +43,7 @@ let lastStageKey = '';
 let overlayLocked = false;
 let lastAudioMode = '';
 let lastAudioPhase = '';
+let lastNote = null;
 
 const els = {
   topCode: $('#top-code'),
@@ -236,7 +243,7 @@ function onState(state) {
     document.title = 'LA PREVIA · La Isla de la Previa';
     showView('game');
     renderPartyBoard(state);
-    if (state.party.phase === 'board' && state.party.position === 0 && lastAudioPhase !== 'party') {
+    if (state.party.phase === 'board' && state.party.round === 0 && lastAudioPhase !== 'party') {
       lastAudioPhase = 'party';
       lastAudioMode = 'party';
       announceMode('party');
@@ -326,6 +333,7 @@ function updateLobbySelection() {
 /* ---------------------------------------------------------------- Juego (escenario) */
 
 function renderStage(s) {
+  splash(s.game);
   const g = s.game;
   const meta = MODE_BY_ID[g.mode];
   const key = `${g.mode}:${g.phase}:${g.round ?? ''}:${g.index ?? ''}:${g.turn ?? ''}:${s.party ? s.party.position : ''}`;
@@ -415,7 +423,7 @@ function renderStage(s) {
   if (g.mode === 'sido') {
     if (g.phase === 'intro') {
       progress = 'Confesiones anónimas';
-      body = introHtml(meta, 'Cada uno escribe una confesión anónima sobre el tema. Luego se leen una a una y hay que adivinar quién la escribió.', ['+150 si aciertas quién fue', '+100 si nadie te pilla', 'anónimo de verdad']);
+      body = introHtml(meta, 'Cada uno escribe una confesión anónima sobre el tema. Luego se leen una a una y cada uno vota quién cree que ha sido. Nunca se sabrá la verdad.', ['+50 por votar', 'el autor nunca se revela', 'anónimo de verdad']);
     } else if (g.phase === 'write') {
       progress = 'Fase 1 · escribir';
       const pct = g.connectedCount ? Math.min(100, Math.round((g.submittedCount / g.connectedCount) * 100)) : 0;
@@ -435,32 +443,15 @@ function renderStage(s) {
         <div class="q-head"><span class="tag tag--lime">Confesión ${g.index + 1} de ${g.total}</span><span class="q-count">¿Quién la escribió?</span></div>
         <blockquote class="confession pop">«${esc(g.entryText || '')}»</blockquote>
         <div class="wait-line big"><span class="wait-count">✋ <b>${g.votesCount}</b> / ${g.connectedCount}</span><span>acusando a alguien…</span></div>`;
-      controls = `<div class="controls-hint">Cada uno vota en su móvil quién cree que la escribió.</div><button class="btn btn--dark" type="button" data-host-action="next">Revelar autor ⏭</button>`;
+      controls = `<div class="controls-hint">Cada uno vota en su móvil quién cree que la escribió.</div><button class="btn btn--dark" type="button" data-host-action="next">Ver las sospechas ⏭</button>`;
     } else if (g.phase === 'reveal' && g.reveal) {
       const r = g.reveal;
-      const correctPlayers = (r.correctIds || []).map((id) => sMeta.find((p) => p.id === id)).filter(Boolean);
       progress = `Confesión ${g.index + 1} de ${g.total}`;
       body = `
-        <div class="q-head"><span class="tag tag--lime">Se acabó el misterio</span><span class="q-count">Confesión ${g.index + 1} de ${g.total}</span></div>
+        <div class="q-head"><span class="tag tag--lime">Sospechas del grupo</span><span class="q-count">Confesión ${g.index + 1} de ${g.total}</span></div>
         <blockquote class="confession confession--small">«${esc(r.text)}»</blockquote>
-        <div class="author-reveal pop">
-          ${avatarHtml({ name: r.authorName, avatar: r.authorAvatar }, 'avatar--xl')}
-          <div>
-            <p class="eyebrow">La escribió</p>
-            <h2 class="author-reveal__name">${esc(r.authorName)}</h2>
-            <p class="author-reveal__note">${correctPlayers.length === 0
-              ? `Nadie le pilló. <b>+${r.authorBonus} pts</b> por escurridizo.`
-              : `Le pillaron ${correctPlayers.length} ${plural(correctPlayers.length, 'persona', 'personas')}.`}</p>
-          </div>
-        </div>
-        <div class="caught-list">
-          <span class="eyebrow">${correctPlayers.length ? 'Lo sabían:' : 'Se lo creyeron todos:'}</span>
-          <div class="caught-list__chips">
-            ${correctPlayers.length
-              ? correctPlayers.map((p) => `<span class="gain-chip">${avatarHtml(p, 'avatar--xs')}<span>${esc(p.name)}</span><b>+150</b></span>`).join('')
-              : `<span class="gain-chip">${avatarHtml({ name: r.authorName, avatar: r.authorAvatar }, 'avatar--xs')}<span>${esc(r.authorName)}</span><b>+${r.authorBonus}</b></span>`}
-          </div>
-        </div>
+        <h2 class="stage-title pop">${r.suspects.length ? `🕵️ Todo apunta a ${esc(r.suspects.join(' y '))}` : '🤷 Nadie se ha mojado'}</h2>
+        <p class="stage-lead">¿Será verdad? Eso se queda en secreto para siempre.</p>
         ${tallyHtml(r.tally || [], [], 6)}`;
       controls = `<div class="controls-hint">Siguiente confesión en unos segundos…</div><button class="btn btn--lime" type="button" data-host-action="next">Siguiente confesión →</button>`;
     } else if (g.phase === 'done') {
@@ -869,6 +860,54 @@ function renderStage(s) {
     }
   }
 
+  /* ---------- TERMINA LA FRASE ---------- */
+  if (g.mode === 'frase') {
+    progress = g.round ? `Frase ${g.round} de ${g.totalRounds}` : `${g.totalRounds} frases`;
+    const next = '<button class="btn btn--lime" type="button" data-host-action="next">Siguiente →</button>';
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'Completad la frase en el móvil y votad la mejor.', ['+150 por voto', 'anónimo hasta el final']);
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Fin de las frases' }));
+    } else {
+      const list = g.phase === 'vote' ? g.entries.map((e) => `<p class="stage-lead pop">“${esc(e.text)}”</p>`).join('')
+        : g.phase === 'reveal' ? g.results.map((r) => `<p class="stage-lead pop">“${esc(r.text)}” — <b>${esc(r.name)}</b> · ${r.votes} 🗳️</p>`).join('')
+          : `<p class="stage-lead">✍️ ${g.submittedCount} / ${g.connectedCount} respuestas</p>`;
+      body = `<div class="stage-center pop"><h2 class="stage-title">${esc(g.prompt)}</h2>${list}</div>`;
+      controls = next;
+    }
+  }
+
+  /* ---------- JUEGOS DE MÓVIL ---------- */
+  if (g.mode === 'movil') {
+    progress = g.round ? `Juego ${g.round} de ${g.totalRounds}` : `${g.totalRounds} juegos`;
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'Activa los sensores y agarra bien el móvil.', ['+400 al primero', 'saltos, coches y retos isleños']);
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Móviles a salvo' }));
+    } else {
+      const name = { agitar: '🍹 La coctelera', saltos: '🐸 Salta, salta', coches: '🏎️ Coches locos', cocos: '🥥 Caza cocos', volcan: '🌋 Huye de la lava', torre: '🗼 Torre de cocos' }[g.kind];
+      const rows = g.phase === 'result' ? g.results : [...g.live].sort((a, b) => b.value - a.value);
+      body = `<div class="stage-center"><h2 class="stage-title">${name}</h2>${g.versus ? `<p class="stage-lead">${esc(g.versus.label)}</p>` : ''}${g.phase === 'result' && g.versus?.outcome ? `<h2 class="stage-title pop">${esc(g.versus.outcome.title)}</h2><p class="stage-lead">${esc(g.versus.outcome.text)}</p>` : ''}<div class="score-list">${rows.map((r, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}">${avatarHtml(r, 'avatar--sm')}<span class="score-row__name">${esc(r.name)}</span><span class="mv-bar"><i style="width:${Math.min(100, r.value / 10)}%"></i></span><b>${g.phase === 'result' ? `+${r.points}` : r.value}</b></div>`).join('')}</div></div>`;
+      controls = '<button class="btn btn--lime" type="button" data-host-action="next">Siguiente →</button>';
+    }
+  }
+
+  /* ---------- MÍMICA, TABÚ Y CINE ---------- */
+  if (g.mode === 'mimica') {
+    progress = g.round ? `Turno ${g.round} de ${g.totalRounds}` : `${g.totalRounds} turnos`;
+    if (g.phase === 'intro') {
+      body = introHtml(meta, 'Quien actúa ve la carta en su móvil. Los demás adivinan en voz alta.', ['+200 quien actúa', '+50 el resto', 'buzzer en tabú']);
+    } else if (g.phase === 'done') {
+      ({ body, controls } = doneStage(s, g, { title: 'Se cierra el telón' }));
+    } else {
+      const how = { mimica: '🤐 Mímica: sin un solo sonido', tabu: '🚫 Tabú: describe sin decir las prohibidas', cine: '🎬 Cine: explica la sinopsis mal y que adivinen' }[g.kind];
+      body = `<div class="stage-center pop">${avatarHtml(g.actor, 'avatar--xl')}
+        <h2 class="stage-title">${esc(g.actor?.name || '')}</h2><p class="stage-lead">${how}</p>
+        ${g.phase === 'result' ? `<p class="stage-title">${g.ok ? '✅ ¡Conseguido!' : '❌ ¡Fallo!'}</p><p class="stage-lead">Era: <b>${esc(g.answer)}</b></p>` : `<p class="intro-hint">${g.phase === 'ready' ? 'Mira tu carta y pulsa Empezar.' : '¡Adivinad!'}</p>`}</div>`;
+      controls = `<button class="btn btn--lime" type="button" data-host-action="next">${g.phase === 'result' ? 'Siguiente →' : 'Saltar turno'}</button>`;
+    }
+  }
+
   /* ---------- Cabecera del escenario ---------- */
   const stageDone = g.phase === 'done' || Boolean(party?.finished);
   els.stageTop.innerHTML = `
@@ -894,26 +933,12 @@ function renderStage(s) {
 /** Barra del Modo Fiesta: recorrido del tablero y casilla actual. */
 function renderPartyStrip(party) {
   const tile = party.currentTile;
-  const meta = tile ? MODE_BY_ID[tile.mode] : null;
-  const chips = party.board.map((t) => {
-    const m = MODE_BY_ID[t.mode];
-    let cls = '';
-    if (party.finished) cls = 'is-done';
-    else if (t.index < party.position) cls = 'is-done';
-    else if (t.index === party.position) cls = party.phase === 'playing' ? 'is-now' : 'is-here';
-    return `<span class="party-chip ${cls}" title="Casilla ${t.index}: ${esc(t.label)}">${m?.emoji || '🎲'}</span>`;
-  }).join('');
   return `
     <div class="party-strip">
       <div class="party-strip__left">
         <span class="party-strip__title">🎉 La Isla de la Previa</span>
-        <span class="party-strip__step">${party.finished
-          ? '¡Fiesta completada!'
-          : tile
-            ? `Casilla ${tile.index} de ${party.total}${meta ? ` · ${esc(meta.name)}` : ''}`
-            : `Salida · ${party.position} de ${party.total} casillas${party.lastRoll ? ` · dado ${party.lastRoll}` : ''}`}</span>
+        <span class="party-strip__step">Ronda ${party.round}${tile ? ` · Reto: ${esc(tile.label)}` : ''} · líder en la casilla ${party.position} de ${party.total}</span>
       </div>
-      <div class="party-strip__chips">${chips}</div>
     </div>`;
 }
 
@@ -922,108 +947,33 @@ function partyControls(party) {
   if (party.finished) {
     return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--lime" type="button" data-host-action="repeat" data-mode="party">🔁 Repetir la fiesta</button>`;
   }
-  const last = party.position >= party.total;
+  const last = false;
   return `<button class="btn btn--ghost" type="button" data-host-action="lobby">Salir al lobby</button><button class="btn btn--lime" type="button" data-host-action="next">${last ? '🏁 Terminar la fiesta' : 'Volver al tablero 🎲'}</button>`;
 }
 
 /** Vista del tablero (fase board) y clasificación final (fase finished). */
 function renderPartyBoard(s) {
+  splash(null);
   const party = s.party;
   const finished = party.finished;
   timerStop();
   timerStop = () => {};
+  lastStageKey = 'board';
 
-  if (!finished && party.phase === 'board' && lastStageKey !== 'board') {
-    lastStageKey = 'board';
-  }
-
-  const tileHtml = (t) => {
-    const m = MODE_BY_ID[t.mode] || { emoji: '🎲', name: t.label, color: 'orange' };
-    const done = finished || t.index < party.position;
-    const here = !finished && t.index === party.position;
-    return `<div class="board-tile board-tile--${m.color} ${done ? 'is-done' : ''} ${here ? 'is-here' : ''}" title="Casilla ${t.index}: ${esc(t.label)}">
-      <span class="board-tile__num">${t.index}</span>
-      <span class="board-tile__emoji">${m.emoji}</span>
-      <span class="board-tile__name">${esc(m.name)}</span>
-      ${here ? '<span class="board-tile__token" aria-label="Ficha">🎉</span>' : ''}
-    </div>`;
-  };
-
-  const startHere = !finished && party.position === 0;
-  const track = `
-    <div class="board-track">
-      <div class="board-tile board-tile--start ${startHere ? 'is-here' : ''}">
-        <span class="board-tile__num">0</span>
-        <span class="board-tile__emoji">🏝️</span>
-        <span class="board-tile__name">Salida</span>
-        ${startHere ? '<span class="board-tile__token" aria-label="Ficha">🎉</span>' : ''}
-      </div>
-      ${party.board.map(tileHtml).join('')}
-    </div>`;
-
-  let body = `${renderPartyStrip(party)}`;
-  let controls = '';
-
-  if (finished) {
-    const sorted = sortByScore(s.players);
-    const top = sorted.slice(0, 3);
-    body += `
-      <div class="board-finish pop">
-        <span class="big-emoji">🏆</span>
-        <h2 class="done-title center">¡Fin de la fiesta!</h2>
-        <p class="stage-lead center">Habéis recorrido la isla entera. Esta es la clasificación final de la previa.</p>
-        ${top.length ? `
-        <div class="podium">
-          ${[1, 0, 2].map((pos) => {
-            const p = top[pos];
-            if (!p) return '';
-            return `<div class="podium__spot podium__spot--${pos + 1} pop">
-              <span class="podium__medal">${['🥇', '🥈', '🥉'][pos]}</span>
-              ${avatarHtml(p, 'avatar--xl')}
-              <div class="podium__name">${esc(p.name)}</div>
-              <div class="podium__score">${p.score} pts</div>
-              <div class="podium__base">${pos + 1}º</div>
-            </div>`;
-          }).join('')}
-        </div>
-        <div class="score-list">
-          ${sorted.map((p, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}"><span class="score-row__pos">${i + 1}</span>${avatarHtml(p, 'avatar--sm')}<span class="score-row__name">${esc(p.name)}</span><b>${p.score}</b></div>`).join('')}
-        </div>` : ''}
-      </div>`;
-    controls = `<button class="btn btn--ghost" type="button" data-host-action="lobby">Elegir otro modo</button><button class="btn btn--pink" type="button" data-host-action="repeat" data-mode="party">🔁 Repetir la fiesta</button>`;
-  } else {
-    body += `
-      ${track}
-      <div class="dice-panel pop">
-        <div class="dice-panel__info">
-          <p class="eyebrow">Casilla ${party.position} de ${party.total}</p>
-          <h2 class="stage-title">Tira el dado y avanza por la isla</h2>
-          <p class="stage-lead">${party.position === 0
-            ? 'Empezáis en la salida. Cada tirada mueve la ficha 1, 2 o 3 casillas y se juega la prueba de la casilla.'
-            : party.lastRoll
-              ? `La última tirada fue un ${party.lastRoll}. Ya habéis superado ${party.position} ${plural(party.position, 'casilla', 'casillas')}.`
-              : 'Tirad el dado para seguir avanzando.'}</p>
-        </div>
-        <button class="dice-btn" type="button" data-host-action="roll" aria-label="Tirar el dado">
-          <span class="dice-btn__face">🎲</span>
-          <span class="dice-btn__label">Tirar dado</span>
-        </button>
-      </div>`;
-    controls = `<button class="btn btn--ghost" type="button" data-host-action="lobby">Salir al lobby</button>`;
-  }
+  els.stageBody.replaceChildren();
+  els.stageControls.innerHTML = '';
+  els.stageControls.hidden = true;
+  renderIsland(els.stageBody, party, s.players, socket);
 
   els.stageTop.innerHTML = `
     <div class="stage-top__left">
       <span class="mode-pill mode-pill--orange">🎉 Modo Fiesta</span>
-      <span class="stage-progress">${finished ? 'Isla completada' : `Casilla ${party.position} de ${party.total}`}</span>
+      <span class="stage-progress">${finished ? 'Isla completada' : `Ronda ${party.round}`}</span>
     </div>
     <div class="stage-top__right">
       <button class="btn btn--sm btn--ghost" type="button" data-host-action="lobby">${finished ? 'Elegir otro modo' : 'Salir al lobby'}</button>
     </div>`;
 
-  els.stageBody.innerHTML = body;
-  els.stageControls.innerHTML = controls;
-  els.stageControls.hidden = !controls;
   els.stageBody.scrollTop = 0;
 }
 
@@ -1063,15 +1013,11 @@ function tallyHtml(tally, topIds = [], limit = 99) {
 
 function sidoSummaryHtml(results) {
   if (!results.length) return '';
-  const best = results[0]?.caught ?? 0;
   return `<div class="sido-results">${results.map((r) => `
-    <div class="sido-result pop ${r.caught === best ? 'is-best' : ''}">
-      ${avatarHtml(r, 'avatar--lg')}
-      <div class="sido-result__info">
-        <div class="sido-result__name">${esc(r.name)} ${r.caught === best ? '<span class="tag tag--lime">el más escurridizo</span>' : ''}</div>
-        <div class="sido-result__desc">${r.escaped ? 'Nadie le pilló 🫥' : `Le pillaron ${r.caught} ${plural(r.caught, 'vez', 'veces')} 🎯`}</div>
-      </div>
-    </div>`).join('')}</div>`;
+    <div class="sido-result pop"><div class="sido-result__info">
+      <div class="sido-result__name">«${esc(r.text)}»</div>
+      <div class="sido-result__desc">${r.suspects.length ? `Sospechoso: ${esc(r.suspects.join(' y '))} (${r.votes} ${plural(r.votes, 'voto', 'votos')})` : 'Sin sospechosos'}</div>
+    </div></div>`).join('')}</div>`;
 }
 
 /** Escenario de fin de partida: título, nota, extra y clasificación acumulada. */

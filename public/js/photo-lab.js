@@ -69,10 +69,25 @@ const LOOKS = [
       { type: 'bulge', cx: 0.22, cy: -0.16, r: 0.46, k: 0.62 },
       { type: 'twirl', cx: 0, cy: 0.55, r: 0.55, angle: 1.1 }
     ]
-  }
+  }  ,
+  // --- Más caras para reírse ---
+  { id: 'payaso', label: 'Payaso', filter: 'saturate(1.6)', deco: [{ char: '🔴', x: 0.5, y: 0.53, size: 0.16 }, { char: '🎪', x: 0.82, y: 0.14, size: 0.26 }] },
+  { id: 'diablo', label: 'Demonio', filter: 'sepia(0.5) hue-rotate(320deg) saturate(2.4)', deco: [{ char: '😈', x: 0.5, y: 0.09, size: 0.3 }, { char: '🔥', x: 0.12, y: 0.82, size: 0.3 }] },
+  { id: 'cerdito', label: 'Cerdito', filter: 'saturate(1.3)', deco: [{ char: '🐽', x: 0.5, y: 0.56, size: 0.3 }] },
+  { id: 'enamorado', label: 'Enamorado', filter: 'saturate(1.3) brightness(1.08)', deco: [{ char: '😍', x: 0.14, y: 0.18, size: 0.26 }, { char: '💘', x: 0.85, y: 0.22, size: 0.28 }, { char: '💋', x: 0.78, y: 0.72, size: 0.22 }] },
+  { id: 'negativo', label: 'Radiografía', filter: 'invert(1) hue-rotate(180deg)', deco: [] },
+  { id: 'patata', label: 'Móvil patata', filter: 'blur(3px) saturate(2) contrast(1.5)', deco: [{ char: '🥔', x: 0.83, y: 0.83, size: 0.24 }] },
+  { id: 'narizon', label: 'Narizón', filter: 'saturate(1.15)', deco: [], warp: [{ type: 'bulge', cx: 0, cy: 0.08, r: 0.45, k: 0.75 }] },
+  { id: 'bocazas', label: 'Bocazas', filter: 'saturate(1.2)', deco: [], warp: [{ type: 'bulge', cx: 0, cy: 0.42, r: 0.55, k: 0.68 }] },
+  { id: 'frente', label: 'Frentaza', filter: 'saturate(1.1)', deco: [], warp: [{ type: 'bulge', cx: 0, cy: -0.55, r: 0.85, k: 0.65 }] },
+  { id: 'chupado', label: 'Chupado', filter: 'contrast(1.12)', deco: [], warp: [{ type: 'pinch', cx: 0, cy: 0.1, r: 0.9, k: 0.75 }] },
+  { id: 'aplastado', label: 'Aplastado', filter: 'saturate(1.2)', deco: [], warp: [{ type: 'scale', sx: 0.6, sy: 0.98 }] },
+  { id: 'gelatina', label: 'Gelatina', filter: 'saturate(1.4)', deco: [], warp: [{ type: 'wave', amp: 0.11, freq: 1.6 }] },
+  { id: 'licuadora', label: 'Licuadora', filter: 'saturate(1.5)', deco: [], warp: [{ type: 'twirl', cx: 0, cy: 0.1, r: 1.0, angle: -4.2 }] },
+  { id: 'trillizos', label: 'Tres ojos', filter: 'saturate(1.2)', deco: [{ char: '👁️', x: 0.5, y: 0.25, size: 0.2 }], warp: [{ type: 'bulge', cx: 0, cy: -0.5, r: 0.45, k: 0.4 }] }
 ];
 
-const STICKER_PALETTE = ['😎', '🤡', '👑', '🎩', '😈', '🐶', '💅', '🔥', '🍕', '👽', '💖', '🦄', '🌈', '💀'];
+const STICKER_PALETTE = ['🥸', '💩', '👅', '🐽', '🎀', '💋', '👁️', '🧠', '🍌', '🤮', '😇', '💸', '⭐', '💥', '😎', '🤡', '👑', '🎩', '😈', '🐶', '💅', '🔥', '🍕', '👽', '💖', '🦄', '🌈', '💀'];
 
 const EMOJI_FACES = ['😎', '🤪', '🥳', '😈', '🤠', '🥸', '👽', '🤖', '🦄', '🐸', '🐙', '💀'];
 

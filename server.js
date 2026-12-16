@@ -1,3 +1,4 @@
+import { RULES, GRACIAS, GOOD, BAD, LUCK } from './lib/party-events.js';
 import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
@@ -58,6 +59,10 @@ app.get('/m/:code/:id', (req, res) => {
 });
 
 const pub = path.join(__dirname, 'public');
+// Librerías 3D servidas desde node_modules (sin CDN: funciona sin internet).
+for (const [url, dir] of [['/vendor/three', 'three/build'], ['/vendor/three-addons', 'three/examples/jsm'], ['/vendor/cannon', 'cannon-es/dist']]) {
+  app.use(url, express.static(fileURLToPath(new URL(`./node_modules/${dir}`, import.meta.url))));
+}
 app.use(express.static(pub, { index: false, etag: true, maxAge: 0 }));
 
 app.get('/', (_req, res) => res.sendFile(path.join(pub, 'index.html')));
@@ -176,39 +181,69 @@ function connectedPlayersOf(room) {
 // tablero hasta llegar al final. El estado del minijuego vive en room.game; room.party
 // guarda la posición y la fase (board | playing | finished).
 
-const PARTY_BOARD = [
-  { mode: 'reflejos', opts: { rounds: 2 }, label: 'Duelo de reflejos' },
-  { mode: 'saber', opts: { rounds: 4 }, label: 'El Saber es Poder' },
-  { mode: 'mentira', opts: { rounds: 3 }, label: 'Mentira piadosa' },
-  { mode: 'quien', opts: { rounds: 4 }, label: '¿Quién es más...?' },
-  { mode: 'impostor', opts: { rounds: 3 }, label: 'El impostor' },
-  { mode: 'nunca', opts: { rounds: 5 }, label: 'Yo nunca' },
-  { mode: 'reflejos', opts: { rounds: 3 }, label: 'Duelo de reflejos' },
-  { mode: 'sido', opts: {}, label: '¿Has sido tú?' },
-  { mode: 'parejas', opts: { rounds: 4 }, label: 'Pareja perfecta' },
-  { mode: 'mentira', opts: { rounds: 3 }, label: 'Mentira piadosa' },
-  { mode: 'retos', opts: { rounds: 2 }, label: 'Retos en pareja' },
-  { mode: 'impostor', opts: { rounds: 3 }, label: 'El impostor' },
-  { mode: 'saber', opts: { rounds: 4 }, label: 'El Saber es Poder' },
-  { mode: 'nunca', opts: { rounds: 4 }, label: 'Yo nunca' },
-  { mode: 'foto', opts: {}, label: 'Dibuja la foto' }
+// Las pruebas se van alternando hasta llenar 70 casillas; cada pocas hay un atajo o un resbalón.
+const PARTY_CYCLE = [
+  ['movil', 3, 'Retos de la isla', { set: 'isla' }],
+  ['movil', 3, 'Juegos de móvil'],
+  ['reflejos', 2, 'Duelo de reflejos'], ['saber', 3, 'El Saber es Poder'], ['mimica', 2, 'Mímica, tabú y cine'],
+  ['mentira', 2, 'Mentira piadosa'], ['quien', 3, '¿Quién es más...?'], ['frase', 2, 'Termina la frase'],
+  ['impostor', 2, 'El impostor'], ['nunca', 4, 'Yo nunca'], ['sido', null, '¿Has sido tú?'],
+  ['parejas', 3, 'Pareja perfecta'], ['retos', 2, 'Retos en pareja'], ['foto', null, 'Dibuja la foto']
 ];
+// Atajos y resbalones repartidos por las 100 casillas.
+const PARTY_JUMPS = { 7: 5, 16: -4, 24: 6, 33: -5, 42: 5, 51: -6, 60: 7, 69: -7, 78: 6, 88: -8, 96: -7 };
+const PARTY_SIZE = 100;
+const PARTY_TYPES = {
+  evento: [3, 12, 26, 36, 49, 59, 71, 80, 90, 98],
+  norma: [5, 19, 31, 44, 55, 63, 73, 86, 94],
+  duelo: [9, 28, 47, 66, 84],
+  todos: [14, 38, 57, 75, 91],
+  coop: [21, 52, 81],
+  gracia: [2, 6, 11, 15, 18, 23, 27, 30, 35, 40, 46, 50, 54, 62, 65, 68, 72, 77, 83, 87, 92, 95, 99]
+};
+const TYPE_LABEL = { evento: 'Sorpresa', norma: 'Norma', duelo: 'Duelo 1 contra 1', todos: '1 contra todos', coop: 'Todos a una' };
+const SPECIAL = { duelo: '1v1', todos: '1vall', coop: 'coop' };
 
-const PARTY_DICE_MAX = 3;
+const PARTY_BOARD = Array.from({ length: PARTY_SIZE }, (_, i) => {
+  const n = i + 1;
+  const jump = PARTY_JUMPS[n];
+  if (jump) return { mode: jump > 0 ? 'atajo' : 'resbalon', jump, label: jump > 0 ? `Atajo: +${jump}` : `Resbalón: ${jump}` };
+  const type = Object.keys(PARTY_TYPES).find((t) => PARTY_TYPES[t].includes(n));
+  if (type === 'gracia') {
+    const g = PARTY_TYPES.gracia.indexOf(n) % GRACIAS.length;
+    return { mode: 'gracia', gracia: g, icon: GRACIAS[g].icon, label: GRACIAS[g].title };
+  }
+  return type ? { mode: type, label: TYPE_LABEL[type] } : { mode: 'casilla', label: 'Casilla' };
+});
+
+// Dado extra según el puesto en el último reto (todos tiran además el normal).
+const BONUS_DICE = { 1: ['gold', 4, 6], 2: ['silver', 2, 4], 3: ['bronze', 1, 3] };
+const rnd = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+function newParty() {
+  return { id: `${Date.now()}-${rnd(0, 9999)}`, phase: 'board', step: 'challenge', round: 0, turn: 0, positions: {}, ranks: {}, moves: [], move: null, queue: [], active: null, bonus: {}, skip: {}, rules: [], current: null, before: {}, fx: 0, special: null };
+}
 
 function partyInfo(room) {
   const party = room.party;
   if (!party) return null;
-  const total = PARTY_BOARD.length;
-  const position = Math.min(party.position ?? 0, total);
-  const tile = party.phase === 'playing' && position > 0 ? PARTY_BOARD[position - 1] : null;
+  const position = Math.max(0, ...Object.values(party.positions));
   return {
+    id: party.id,
     phase: party.phase, // 'board' | 'playing' | 'finished'
+    step: party.step, // 'challenge' | 'roll'
+    round: party.round,
+    turn: party.turn,
+    positions: party.positions,
+    ranks: party.ranks,
+    move: party.move,
+    active: party.active,
+    rules: party.rules,
+    island: party.island ?? null,
     position,
-    total,
-    lastRoll: party.lastRoll ?? null,
-    board: PARTY_BOARD.map((t, i) => ({ index: i + 1, mode: t.mode, label: t.label })),
-    currentTile: tile ? { index: position, mode: tile.mode, label: tile.label } : null,
+    total: PARTY_SIZE,
+    board: PARTY_BOARD.map((t, i) => ({ index: i + 1, mode: t.mode, label: t.label, icon: t.icon })),
+    currentTile: party.phase === 'playing' && party.current ? { index: position, ...party.current } : null,
     finished: party.phase === 'finished'
   };
 }
@@ -223,25 +258,194 @@ function launchGame(room, mode, opts) {
   broadcast(room);
 }
 
-/** Tira el dado del tablero y lanza el minijuego de la casilla. */
+/** Un paso del tablero: primero el reto (reparte dados) y después la tirada de todos. */
 function rollParty(room) {
   const party = room.party;
   if (!party || party.phase !== 'board' || room.game) return;
-  const roll = 1 + Math.floor(Math.random() * PARTY_DICE_MAX);
-  party.lastRoll = roll;
-  party.position = Math.min((party.position ?? 0) + roll, PARTY_BOARD.length);
-  const tile = PARTY_BOARD[party.position - 1];
-  party.phase = 'playing';
-  launchGame(room, tile.mode, tile.opts || {});
+  const here = [...room.players.values()].filter((p) => p.connected);
+
+  if (party.step === 'challenge') {
+    let entry;
+    do {
+      entry = PARTY_CYCLE[party.round++ % PARTY_CYCLE.length];
+    } while (here.length < games[entry[0]].minPlayers && party.round < PARTY_CYCLE.length * 3);
+    const [mode, rounds, label, extra] = entry;
+    party.before = Object.fromEntries(here.map((p) => [p.id, p.score]));
+    party.current = { mode, label };
+    party.moves = [];
+    party.phase = 'playing';
+    // Norma sorpresa: casi la mitad de las rondas le cae una a alguien.
+    if (party.round > 1 && here.length && Math.random() < 0.45) {
+      const p = here[rnd(0, here.length - 1)];
+      party.rules.push({ id: `r${party.round}-${p.id}`, player: p.id, name: p.name, text: RULES[rnd(0, RULES.length - 1)], round: party.round });
+    }
+    launchGame(room, mode, { ...(rounds ? { rounds } : {}), ...extra });
+    return;
+  }
+
+  // Paso "tirada": cada jugador lanza desde su móvil, uno detrás de otro.
+  if (party.active) return;
+  party.rules = party.rules.filter((r) => r.round >= party.round - 1);
+  party.queue = here.sort((a, b) => (party.ranks[a.id] ?? 99) - (party.ranks[b.id] ?? 99)).map((p) => p.id);
+  nextThrower(room);
 }
 
-/** Vuelve al tablero (o marca la fiesta como terminada si ya estaba en la última casilla). */
+const clampPos = (n) => Math.max(0, Math.min(n, PARTY_SIZE));
+
+function nextThrower(room) {
+  const party = room.party;
+  party.move = null;
+  party.active = null;
+  if (party.special && startSpecial(room)) return;
+  while (party.queue.length && !party.active) {
+    const id = party.queue.shift();
+    if (party.skip[id]) delete party.skip[id];
+    else if (room.players.get(id)) party.active = id;
+  }
+  if (!party.active) {
+    party.step = 'challenge';
+    const here = [...room.players.values()].filter((p) => p.connected);
+    const luck = Math.random();
+    if (here.length > 1 && luck < 0.35) {
+      party.special = { type: ['1v1', '1vall', 'coop'][rnd(0, 2)], player: here[rnd(0, here.length - 1)].id };
+      if (startSpecial(room)) return;
+    } else if (luck < 0.65) islandEvent(room);
+  }
+  broadcast(room);
+}
+
+/** Minijuego extra: duelo, uno contra todos o cooperativo. */
+function startSpecial(room) {
+  const party = room.party;
+  const { type, player } = party.special;
+  const here = [...room.players.values()].filter((p) => p.connected);
+  if (here.length < 2 || !here.some((p) => p.id === player)) {
+    party.special = null;
+    return false;
+  }
+  const rivals = here.filter((p) => p.id !== player);
+  const duelists = type === '1v1' ? [player, rivals[rnd(0, rivals.length - 1)].id] : null;
+  party.phase = 'playing';
+  party.current = { mode: 'movil', label: { '1v1': 'Duelo 1 contra 1', '1vall': '1 contra todos', coop: 'Todos a una' }[type] };
+  launchGame(room, 'movil', { rounds: 1, versus: type, hero: player, duelists });
+  return true;
+}
+
+/** Sucesos propios de la isla: afectan a varios a la vez al acabar la ronda de tiradas. */
+function islandEvent(room) {
+  const party = room.party;
+  const ids = [...room.players.keys()];
+  const at = (id) => party.positions[id] ?? 0;
+  const lead = Math.max(0, ...ids.map(at));
+  const last = Math.min(...ids.map(at));
+  const list = [
+    { kind: 'volcan', title: '🌋 ¡Erupción!', text: 'Los que han pasado de la casilla 50 bajan 6', hit: ids.filter((id) => at(id) > 50), n: -6 },
+    { kind: 'cocos', title: '🥥 Lluvia de cocos', text: 'Del susto todos corren 3 casillas', hit: ids, n: 3 },
+    { kind: 'pirata', title: '🏴‍☠️ Abordaje pirata', text: 'Los piratas le quitan 8 casillas a quien va primero', hit: ids.filter((id) => lead > 0 && at(id) === lead), n: -8 },
+    { kind: 'marea', title: '🌊 Marea alta', text: 'Una ola empuja 7 casillas a los que van últimos', hit: ids.filter((id) => at(id) === last), n: 7 }
+  ].filter((e) => e.hit.length);
+  const ev = list[rnd(0, list.length - 1)];
+  const moves = ev.hit.map((id) => ({ id, from: at(id), to: clampPos(at(id) + ev.n) }));
+  for (const m of moves) party.positions[m.id] = m.to;
+  party.island = { seq: ++party.fx, kind: ev.kind, title: ev.title, text: ev.text, moves };
+  if (moves.some((m) => m.to >= PARTY_SIZE)) party.phase = 'finished';
+}
+
+/** Lanza los dados del jugador activo. Los valores los decide el servidor. */
+function throwDice(room, power) {
+  const party = room.party;
+  if (!party || party.phase !== 'board' || party.step !== 'roll' || !party.active || party.move) return;
+  const id = party.active;
+  const dice = [{ type: 'normal', value: rnd(1, 6) }];
+  for (const type of [BONUS_DICE[party.ranks[id]]?.[0], party.bonus[id]]) {
+    if (!type) continue;
+    const [, min, max] = Object.values(BONUS_DICE).find((b) => b[0] === type);
+    dice.push({ type, value: rnd(min, max) });
+  }
+  delete party.bonus[id];
+  const total = dice.reduce((a, d) => a + d.value, 0);
+  const from = party.positions[id] ?? 0;
+  const landed = clampPos(from + total);
+  const tile = PARTY_BOARD[landed - 1];
+  const to = clampPos(landed + (tile?.jump ?? 0));
+  party.positions[id] = to;
+  const move = { id, dice, total, from, landed, to, power: Math.max(0.2, Math.min(Number(power) || 0.6, 1)), event: null, others: [] };
+  const name = room.players.get(id)?.name ?? '?';
+  const best = dice.map((d) => d.type).sort((a, b) => LUCK[b] - LUCK[a])[0];
+
+  if (SPECIAL[tile?.mode] && room.players.size > 1) {
+    party.special = { type: SPECIAL[tile.mode], player: id };
+    const what = { duelo: 'reta a otro en un duelo', todos: 'se enfrenta a todos los demás', coop: 'convoca un reto en equipo' }[tile.mode];
+    move.event = { title: `${{ duelo: '⚔️', todos: '👊', coop: '🤝' }[tile.mode]} ${tile.label}`, text: `${name} ${what}. ¡A los móviles!`, good: true };
+  } else if (tile?.mode === 'gracia') {
+    const g = GRACIAS[tile.gracia];
+    move.event = { title: `${g.icon} ${g.title}`, text: `${name} ${g.text}`, good: true };
+    party.rules.push({ id: `g${party.turn}-${id}`, player: id, name, text: g.text, round: party.round - 1 });
+  } else if (tile?.mode === 'norma') {
+    const text = RULES[rnd(0, RULES.length - 1)];
+    party.rules.push({ id: `${party.turn}-${id}`, player: id, name, text, round: party.round });
+    move.event = { title: '📜 Nueva norma', text: `${name} ${text} hasta la próxima tirada`, good: false };
+  } else if (tile?.mode === 'evento') {
+    const good = Math.random() < LUCK[best];
+    const list = good ? GOOD : BAD;
+    const ev = list[rnd(0, list.length - 1)];
+    move.event = { title: ev.title, text: `${name} ${ev.text}`, good };
+    const others = Object.keys(party.positions).concat([...room.players.keys()]).filter((o, i, all) => o !== id && all.indexOf(o) === i);
+    const set = (who, pos) => {
+      move.others.push({ id: who, from: party.positions[who] ?? 0, to: pos });
+      party.positions[who] = pos;
+    };
+    if (ev.id === 'advance') move.final = clampPos(to + ev.n);
+    else if (ev.id === 'gold') party.bonus[id] = 'gold';
+    else if (ev.id === 'skip') party.skip[id] = true;
+    else if (ev.id === 'quake') for (const o of others) set(o, clampPos((party.positions[o] ?? 0) - ev.n));
+    else if (others.length) {
+      const sorted = others.sort((a, b) => (party.positions[b] ?? 0) - (party.positions[a] ?? 0));
+      const other = ev.id === 'swap' ? sorted[0] : sorted[sorted.length - 1];
+      move.final = party.positions[other] ?? 0;
+      set(other, to);
+    }
+    if (move.final != null) party.positions[id] = move.final;
+  }
+
+  party.move = move;
+  party.turn += 1;
+  if ((party.positions[id] ?? 0) >= PARTY_SIZE) {
+    party.phase = 'finished';
+    party.active = null;
+    party.queue = [];
+  }
+  broadcast(room);
+}
+
+/** Vuelve al tablero y ordena a los jugadores según lo ganado en el reto. */
 function advanceParty(room) {
   const party = room.party;
   if (!party) return;
   ctx.setTimer(room, 0);
+  if (party.special) {
+    const outcome = room.game?.outcome;
+    room.game = null;
+    party.special = null;
+    party.phase = 'board';
+    if (outcome) {
+      const moves = Object.entries(outcome.deltas).filter(([pid]) => room.players.has(pid)).map(([pid, n]) => {
+        const from = party.positions[pid] ?? 0;
+        party.positions[pid] = clampPos(from + n);
+        return { id: pid, from, to: party.positions[pid] };
+      });
+      party.island = { seq: ++party.fx, kind: 'duelo', good: outcome.good, title: outcome.title, text: outcome.text, moves };
+      if (moves.some((m) => m.to >= PARTY_SIZE)) party.phase = 'finished';
+    }
+    // Si fue a mitad de la ronda de tiradas, sigue el siguiente jugador.
+    if (party.phase === 'board' && party.step === 'roll') return nextThrower(room);
+    return broadcast(room);
+  }
   room.game = null;
-  party.phase = (party.position ?? 0) >= PARTY_BOARD.length ? 'finished' : 'board';
+  const gains = [...room.players.values()].map((p) => [p.id, p.score - (party.before[p.id] ?? p.score)]).filter(([, g]) => g > 0);
+  party.ranks = Object.fromEntries(gains.map(([id, g]) => [id, 1 + gains.filter(([, other]) => other > g).length]));
+  party.step = 'roll';
+  party.phase = 'board';
   broadcast(room);
 }
 
@@ -378,7 +582,7 @@ io.on('connection', (socket) => {
     }
     try {
       if (isParty) {
-        room.party = { phase: 'board', position: 0, lastRoll: null };
+        room.party = newParty();
         room.game = null;
         broadcast(room);
       } else {
@@ -571,6 +775,36 @@ io.on('connection', (socket) => {
     }
     room.lastActivity = Date.now();
     broadcast(room);
+  });
+
+  // El móvil del jugador al que le toca: agitar (se ve en directo) y lanzar.
+  socket.on('party:shake', (payload = {}) => {
+    if (socket.data.role !== 'player') return;
+    const room = rooms.get(socket.data.code);
+    if (room?.party?.active !== socket.data.playerId || room.party.move || !room.hostSocketId) return;
+    io.to(room.hostSocketId).volatile.emit('party:shake', { power: Math.max(0, Math.min(Number(payload.power) || 0, 1)) });
+  });
+
+  socket.on('party:throw', (payload = {}) => {
+    if (socket.data.role !== 'player') return;
+    const room = rooms.get(socket.data.code);
+    if (room?.party?.active === socket.data.playerId) throwDice(room, payload.power);
+  });
+
+  socket.on('host:party', (payload = {}) => {
+    if (socket.data.role !== 'host') return;
+    const room = rooms.get(socket.data.code);
+    const party = room?.party;
+    if (!party) return;
+    if (payload.type === 'throw') throwDice(room, 0.6);
+    else if (payload.type === 'done' && party.move && payload.turn === party.turn && party.phase === 'board') nextThrower(room);
+    else if (payload.type === 'broke') {
+      const rule = party.rules.find((r) => r.id === payload.id);
+      if (!rule) return;
+      party.rules = party.rules.filter((r) => r !== rule);
+      party.positions[rule.player] = clampPos((party.positions[rule.player] ?? 0) - 4);
+      broadcast(room);
+    }
   });
 
   socket.on('game:action', (payload = {}) => {

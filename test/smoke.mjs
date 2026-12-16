@@ -128,8 +128,11 @@ async function main() {
     host.emit('host:action', { type: 'next' });
     s = await next;
     if (s.game.phase === 'question') {
+      // Se espera al reveal para que no se cruce con el "next" de la vuelta siguiente.
+      const revealed = waitHost(host, (x) => x.game?.mode === 'saber' && x.game.phase === 'reveal', 'saber reveal en bucle', 15000);
       p1.emit('game:action', { type: 'answer', index: s.game.round % 4 });
       p2.emit('game:action', { type: 'answer', index: (s.game.round + 1) % 4 });
+      s = await revealed;
     }
   }
   assert.equal(s.game.phase, 'done');
@@ -143,7 +146,7 @@ async function main() {
   stP = waitHost(host, (x) => x.game?.mode === 'quien' && x.game.phase === 'vote', 'quien voto');
   host.emit('host:start', { mode: 'quien' });
   s = await stP;
-  assert.match(s.game.prompt, /^¿Quién es más probable que /);
+  assert.match(s.game.prompt, /^¿Quién tiene más papeletas para /);
   p1.emit('game:action', { type: 'vote', targetId: id1 }); // voto inválido: a sí misma
   p1.emit('game:action', { type: 'vote', targetId: id2 });
   p2.emit('game:action', { type: 'vote', targetId: id1 });
@@ -168,7 +171,7 @@ async function main() {
   p1.emit('game:action', { type: 'guess', targetId: id2 });
   p2.emit('game:action', { type: 'guess', targetId: id1 });
   s = await waitHost(host, (x) => x.game?.mode === 'sido' && x.game.phase === 'reveal', 'sido reveal 1');
-  assert.ok(s.game.reveal && s.game.reveal.authorId, 'se revela el autor');
+  assert.ok(s.game.reveal && !('authorId' in s.game.reveal) && !('authorName' in s.game.reveal), 'el autor nunca se revela');
   const nextP = waitHost(host, (x) => x.game?.mode === 'sido' && (x.game.phase === 'guess' || x.game.phase === 'done'), 'sido siguiente');
   host.emit('host:action', { type: 'next' });
   s = await nextP;
@@ -182,7 +185,7 @@ async function main() {
   }
   assert.equal(s.game.phase, 'done');
   assert.equal(s.game.results.length, 2);
-  console.log('✓ ¿Has sido tú? (confesiones anónimas, revelación y resumen)');
+  console.log('✓ ¿Has sido tú? (confesiones anónimas, sospechas sin revelar autor)');
 
   // ---------- 4. PREGUNTAS PARA CONOCERSE ----------
   host.emit('host:lobby');
@@ -480,17 +483,16 @@ async function main() {
   stP = waitHost(host, (x) => x.party?.phase === 'board' && x.game === null, 'fiesta tablero', 15000);
   host.emit('host:start', { mode: 'party' });
   s = await stP;
-  assert.equal(s.party.total, 15, 'el tablero tiene 15 casillas');
+  assert.equal(s.party.total, 100, 'el tablero tiene 100 casillas');
+  assert.equal(s.party.step, 'challenge');
   assert.equal(s.party.position, 0, 'la ficha empieza en la salida');
-  assert.equal(s.party.board.length, 15);
+  assert.equal(s.party.board.length, 100);
   assert.equal(s.party.phase, 'board');
 
-  stP = waitHost(host, (x) => x.party?.phase === 'playing' && x.game, 'fiesta tirada', 15000);
+  stP = waitHost(host, (x) => x.party?.phase === 'playing' && x.game, 'fiesta reto', 15000);
   host.emit('host:action', { type: 'roll' });
   s = await stP;
-  assert.ok(s.party.position >= 1 && s.party.position <= 3, 'el dado mueve entre 1 y 3 casillas');
-  assert.ok(['reflejos', 'saber', 'mentira'].includes(s.game.mode), 'la primera casilla es un minijuego del tablero');
-  assert.equal(s.party.currentTile.mode, s.game.mode, 'la casilla actual coincide con el juego');
+  assert.equal(s.party.currentTile.mode, s.game.mode, 'el reto coincide con el juego');
   const partyFirstMode = s.game.mode;
 
   // Juega el minijuego de la primera casilla hasta que el anfitrión vuelva al tablero.
@@ -519,7 +521,7 @@ async function main() {
     } else if (g.mode === 'reflejos' && g.phase === 'go') {
       p2.emit('game:action', { type: 'tap' });
       p3.emit('game:action', { type: 'tap' });
-    } else if (g.phase === 'reveal') {
+    } else if (g.phase === 'reveal' || (g.mode === 'quien' && g.phase === 'vote') || ((g.mode === 'mimica' || g.mode === 'movil') && g.phase !== 'intro')) {
       host.emit('host:action', { type: 'next' });
     }
     s = await moved;
@@ -527,18 +529,60 @@ async function main() {
 
   assert.equal(s.party.phase, 'board', 'al terminar el minijuego se vuelve al tablero');
   assert.equal(s.game, null, 'el minijuego se cierra al volver al tablero');
-  assert.ok(s.party.position >= 1, 'la ficha se queda en la casilla jugada');
-  assert.equal(partyFirstMode, s.party.board[s.party.position - 1].mode, 'posición y casilla coinciden');
-
-  // Segunda tirada: el tablero sigue vivo.
-  const secondRoll = waitHost(host, (x) => x.party?.phase === 'playing' && x.game, 'fiesta segunda tirada', 15000);
+  assert.equal(s.party.step, 'roll', 'tras el reto toca tirar');
+  // Tirada: cada jugador lanza desde su móvil y la pantalla avisa al acabar la animación.
+  let queued = waitHost(host, (x) => x.party?.active, 'fiesta turno', 15000);
   host.emit('host:action', { type: 'roll' });
-  s = await secondRoll;
-  assert.ok(s.party.position >= 2, 'la ficha avanza en la segunda tirada');
+  s = await queued;
+  let guardTurns = 0;
+  while (s.party.phase === 'board' && s.party.step === 'roll' && guardTurns++ < 6) {
+    const who = players.find((pl) => pl.id === s.party.active);
+    const thrown = waitHost(host, (x) => x.party?.move, 'fiesta lanzamiento', 15000);
+    who.socket.emit('party:throw', { power: 0.8 });
+    s = await thrown;
+    const m = s.party.move;
+    assert.ok(m.dice[0].type === 'normal' && m.total >= 1, 'dados válidos');
+    assert.equal(m.id, who.id);
+    const after = waitHost(host, (x) => x.party && !x.party.move, 'fiesta siguiente', 15000);
+    host.emit('host:party', { type: 'done', turn: s.party.turn });
+    s = await after;
+  }
+  assert.equal(s.party.step, 'challenge', 'después viene otro reto');
 
   host.emit('host:lobby');
   await waitHost(host, (x) => x.game === null && x.party === null, 'lobby tras fiesta');
-  console.log(`${'✓'} Modo Fiesta (tablero de 15 casillas, dado, primera prueba: ${partyFirstMode}, vuelta al tablero)`);
+  console.log(`${'✓'} Modo Fiesta (tablero de 100 casillas, dados, primera prueba: ${partyFirstMode}, vuelta al tablero)`);
+
+  // ---------- Modos nuevos ----------
+  const until = (pred, label) => waitHost(host, pred, label, 20000);
+  let w = until((x) => x.game?.mode === 'frase' && x.game.phase === 'write', 'frase');
+  host.emit('host:start', { mode: 'frase' });
+  s = await w;
+  w = until((x) => x.game?.phase === 'vote', 'frase voto');
+  for (const pl of players) pl.socket.emit('game:action', { type: 'text', text: `final de ${pl.name}` });
+  s = await w;
+  assert.equal(s.game.entries.length, 3, 'tres respuestas anónimas');
+  w = until((x) => x.game?.phase === 'reveal', 'frase resultado');
+  for (const pl of players) for (const e of s.game.entries) pl.socket.emit('game:action', { type: 'vote', targetId: e.id });
+  s = await w;
+  assert.ok(s.game.results.some((r) => r.votes > 0), 'hay votos');
+  console.log('✓ Termina la frase (escribir, votar y resultado)');
+
+  host.emit('host:lobby');
+  await until((x) => x.game === null, 'lobby');
+  w = until((x) => x.game?.mode === 'mimica' && x.game.phase === 'ready', 'mimica');
+  host.emit('host:start', { mode: 'mimica' });
+  s = await w;
+  assert.equal(s.game.answer, null, 'la pantalla no enseña la carta antes de tiempo');
+  w = until((x) => x.game?.phase === 'act', 'mimica actúa');
+  for (const pl of players) pl.socket.emit('game:action', { type: 'go' });
+  await w;
+  w = until((x) => x.game?.phase === 'result', 'mimica resultado');
+  for (const pl of players) pl.socket.emit('game:action', { type: 'ok' });
+  s = await w;
+  assert.equal(s.game.ok, true);
+  assert.ok(s.game.answer, 'al final se enseña la carta');
+  console.log('✓ Mímica, tabú y cine (carta secreta, empezar y acierto)');
 
   // ---------- Ajustes y reenganche ----------
   host.emit('host:lobby');

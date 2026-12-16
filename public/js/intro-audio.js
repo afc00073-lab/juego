@@ -3,6 +3,8 @@
 // cortos con Web Audio. Solo lo usa la pantalla del anfitrión.
 
 const INTROS = {
+  frase: 'Termina la frase. Completadla en el móvil y votad la más ingeniosa.',
+  mimica: 'Mímica, tabú y cine. Quien actúa mira su móvil. El resto, a adivinar.',
   party: '¡Bienvenidos a La Isla de la Previa! Tirad el dado, avanzad por el tablero y jugad la prueba de cada casilla. ¡Que empiece la fiesta!',
   saber: 'El Saber es Poder. Preguntas de cultura general y respuestas a toda velocidad. Cuanto antes contestes, más puntos.',
   quien: '¿Quién es más? Votad en secreto a quién señala el grupo. Las mayorías puntúan y las sorpresas están aseguradas.',
@@ -138,6 +140,7 @@ function speak(text) {
  * @returns {boolean} true si se ha lanzado la intro.
  */
 export function announceMode(modeId, { force = false } = {}) {
+  if (modeId) return; // ahora las intros usan voz grabada (splash.js y el presentador)
   if (muted) return false;
   const text = INTROS[modeId];
   if (!text) return false;

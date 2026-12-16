@@ -2,13 +2,13 @@
 
 El portátil pone **el show**. Los móviles ponen **las respuestas**.
 
-Un juego de fiesta para jugar en grupo sin instalar nada: el anfitrión abre la pantalla en el portátil (o la tele), los demás entran desde el móvil escaneando un **código QR** o con un **código de 4 letras**, se montan su personaje (nombre + avatar con cámara, filtros y emojis) y se juega. **Doce modos**, introducciones de audio, contenido en español y niveles *Suave* / *Atrevido*.
+Un juego de fiesta para jugar en grupo sin instalar nada: el anfitrión abre la pantalla en el portátil (o la tele), los demás entran desde el móvil escaneando un **código QR** o con un **código de 4 letras**, se montan su personaje (nombre + avatar con cámara, filtros y emojis) y se juega. **Catorce modos**, introducciones de audio, contenido en español y niveles *Suave* / *Atrevido*.
 
 ## Modos de juego
 
 | Modo | Qué es | Puntos |
 | --- | --- | --- |
-| 🎉 **Modo Fiesta** | La isla de la previa: un tablero de **15 casillas** con minijuegos de todo tipo. El anfitrión tira el dado (1-3), la ficha avanza y se juega la prueba de la casilla: reflejos, trivial, mentira piadosa, impostor, yo nunca, confesiones, parejas, retos y fotos. Al terminar se vuelve al tablero hasta la clasificación final. | Suma lo de cada prueba |
+| 🎉 **Modo Fiesta** | La isla de la previa: un tablero de **140 casillas** con minijuegos de todo tipo. El anfitrión tira el dado (1-6), la ficha avanza y se juega la prueba de la casilla: reflejos, trivial, mentira piadosa, impostor, yo nunca, confesiones, parejas, retos y fotos. Al terminar se vuelve al tablero hasta la clasificación final. | Suma lo de cada prueba |
 | 🧠 **El Saber es Poder** | Trivial en directo: la pregunta sale en el portátil, se responde en el móvil y cuenta la velocidad. Con explicación de cada respuesta. | +600 por acierto + hasta +400 por velocidad |
 | 👉 **¿Quién es más...?** | Votación secreta: «¿Quién es más probable que...?». Se revela el reparto de votos con avatares. | +120 al más votado, +80 si coincides con la mayoría |
 | 🕵️ **¿Has sido tú?** | Confesiones anónimas: todos escriben una, se leen sin autor y hay que adivinar quién la escribió. | +150 si aciertas el autor, +100 si nadie te pilla |
@@ -25,14 +25,14 @@ Los puntos **se acumulan entre modos** (liga de la noche). La pantalla del anfit
 
 ### Modo Fiesta: el tablero, paso a paso
 
-La fiesta es **«La Isla de la Previa»**: un tablero de 15 casillas con un minijuego en cada una.
+La fiesta es **«La Isla de la Previa»**: un tablero de 140 casillas con un minijuego en cada una.
 
-1. 🎲 El anfitrión tira el dado desde la pantalla. La ficha avanza **1, 2 o 3 casillas** (sale de la salida en la casilla 0).
+1. 🎲 El anfitrión tira el dado desde la pantalla. La ficha avanza **de 1 a 6 casillas** (sale de la salida en la casilla 0).
 2. 🧩 Se juega la prueba de la casilla con su motor normal: reflejos, trivial, mentira piadosa, ¿Quién es más?, impostor, yo nunca, confesiones, parejas, retos o fotos.
 3. 🎉 Al terminar, el anfitrión vuelve al tablero y tira otra vez. Los puntos se acumulan.
 4. 🏆 Al superar la casilla 15 aparece la clasificación final de la isla. Se puede salir al lobby en cualquier momento.
 
-El recorrido mezcla **11 motores** en 15 casillas: `reflejos`, `saber`, `mentira`, `quien`, `impostor`, `nunca`, `reflejos`, `sido`, `parejas`, `mentira`, `retos`, `impostor`, `saber`, `nunca` y `foto`.
+El recorrido alterna en 140 casillas: `reflejos`, `saber`, `mimica`, `mentira`, `quien`, `frase`, `impostor`, `nunca`, `sido`, `parejas`, `retos` y `foto`, con atajos 🚀 y resbalones 🍌.
 
 ### Introducciones de audio
 
