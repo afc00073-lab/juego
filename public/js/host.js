@@ -1,4 +1,7 @@
 import { splash } from './splash.js';
+import { playVoice } from './voz.js';
+import { mountRace } from './tv-carrera.js';
+import { howtoHtml } from './juegos/howto.js';
 import { MIM, mimBanner } from './mim.js';
 import { renderIsland } from './island.js';
 import {
@@ -18,12 +21,12 @@ const MODES = [
   { id: 'sido', name: '¿Has sido tú?', emoji: '🕵️', tag: 'Confesiones', color: 'lime', short: 'Confesiones anónimas. El grupo intenta adivinar quién las escribió.' },
   { id: 'nunca', name: 'Yo nunca', emoji: '🙈', tag: 'Confesión rápida', color: 'lime', short: '¿Yo sí o yo nunca? La mayoría puntúa y los valientes cobran extra.' },
   { id: 'parejas', name: 'Pareja perfecta', emoji: '💘', tag: 'En parejas', color: 'violet', short: 'Parejas al azar: uno elige y el otro adivina qué elegiría. ¿Os conocéis?' },
-  { id: 'retos', name: 'Retos en pareja', emoji: '🎭', tag: 'En parejas', color: 'pink', short: 'Parejas al azar, retos en directo y votos 🔥 Épico o 😐 Meh.' },
+  { id: 'retos', hidden: true, name: 'Retos en pareja', emoji: '🎭', tag: 'En parejas', color: 'pink', short: 'Parejas al azar, retos en directo y votos 🔥 Épico o 😐 Meh.' },
   { id: 'impostor', name: 'El impostor', emoji: '🕵️‍♂️', tag: 'Deducción', color: 'violet', short: 'Todos conocen la palabra secreta menos uno. Dad pistas y descubrid al impostor.' },
   { id: 'mentira', name: 'Mentira piadosa', emoji: '🤥', tag: 'Faroles', color: 'cyan', short: 'Inventa una respuesta falsa, cuela tu mentira y adivina la verdad.' },
   { id: 'reflejos', name: 'Duelo de reflejos', emoji: '⚡', tag: 'Velocidad', color: 'lime', short: 'Espera la señal y toca el más rápido. Anda que no hay piques.' },
   { id: 'frase', name: 'Termina la frase', emoji: '✍️', tag: 'Ingenio', color: 'pink', short: 'Completad una frase sobre alguien y votad la mejor.' },
-  { id: 'movil', name: 'Juegos de móvil', emoji: '📳', tag: 'Sensores', color: 'cyan', short: 'Agita, salta de nube en nube y esquiva coches.' },
+  { id: 'movil', name: 'Juegos de móvil', emoji: '📳', tag: 'Sensores', color: 'cyan', short: 'Carreras, naves, canasta, fruta y más. Gana el puesto.' },
   { id: 'mimica', name: 'Mímica, tabú y cine', emoji: '🤐', tag: 'Actuar', color: 'orange', short: 'Carta secreta en tu móvil: actúa, describe o cuenta mal una peli.' },
   { id: 'conocer', name: 'Preguntas para conocerse', emoji: '💬', tag: 'Charla', color: 'violet', short: 'Preguntas buenas de verdad, en voz alta y sin prisa.' },
   { id: 'foto', name: 'Dibuja la foto', emoji: '🎨', tag: 'Fotos', color: 'orange', short: 'Selfie con reto y filtro; otro la interviene y el grupo vota.' }
@@ -220,8 +223,9 @@ function updateSoundButton() {
   els.btnSound.classList.toggle('is-off', silenced);
 }
 
+let explained = '';
 function buildModeCards() {
-  els.modeCards.innerHTML = MODES.map((m, i) => `
+  els.modeCards.innerHTML = MODES.filter((m) => !m.hidden).map((m, i) => `
     <button class="mode-pick mode-pick--${m.color}" type="button" data-pick-mode="${m.id}" style="animation-delay:${i * 0.05}s">
       <span class="mode-pick__top">
         <span class="mode-pick__emoji">${m.emoji}</span>
@@ -882,14 +886,19 @@ function renderStage(s) {
   if (g.mode === 'movil') {
     progress = g.round ? `Juego ${g.round} de ${g.totalRounds}` : `${g.totalRounds} juegos`;
     if (g.phase === 'intro') {
-      body = introHtml(meta, 'Activa los sensores y agarra bien el móvil.', ['+400 al primero', 'saltos, coches y retos isleños']);
+      body = introHtml(meta, 'Los minijuegos se juegan en el móvil.', ['gana el puesto', 'sin tope de puntos']);
     } else if (g.phase === 'done') {
       ({ body, controls } = doneStage(s, g, { title: 'Móviles a salvo' }));
     } else {
-      const name = { agitar: '🍹 La coctelera', saltos: '🐸 Salta, salta', coches: '🏎️ Coches locos', cocos: '🥥 Caza cocos', volcan: '🌋 Huye de la lava', torre: '🗼 Torre de cocos', tira: '🪢 Tira y afloja', globo: '🎈 Infla el globo', escondite: '🌴 El escondite' }[g.kind];
-      const rows = g.phase === 'result' ? g.results : [...g.live].sort((a, b) => b.value - a.value);
-      body = `<div class="stage-center"><h2 class="stage-title">${name}</h2>${g.versus ? `<p class="stage-lead">${esc(g.versus.label)}</p>` : ''}${g.phase === 'result' && g.versus?.outcome ? `<h2 class="stage-title pop">${esc(g.versus.outcome.title)}</h2><p class="stage-lead">${esc(g.versus.outcome.text)}</p>` : ''}${g.kind === 'tira' && g.phase === 'play' ? ropeHtml(g) : ''}${g.hide && g.phase === 'play' ? hideHtml(g.hide) : ''}<div class="score-list" ${g.hide && g.phase === 'play' ? 'hidden' : ''}>${rows.map((r, i) => `<div class="score-row ${i < 3 ? 'is-top' : ''}">${avatarHtml(r, 'avatar--sm')}<span class="score-row__name">${esc(r.name)}</span><span class="mv-bar"><i style="width:${Math.min(100, r.value / 10)}%"></i></span><b>${g.phase === 'result' ? `+${r.points}` : r.value}</b></div>`).join('')}</div></div>`;
-      controls = '<button class="btn btn--lime" type="button" data-host-action="next">Siguiente →</button>';
+      const label = g.versus ? `<p class="stage-lead"><b>${esc(g.versus.label)}</b> · ${esc(g.versus.stakes)}</p>` : '';
+      if (g.phase === 'ready') {
+        body = `<div class="stage-center">${howtoHtml(g.kind)}${label}<div class="ready-row">${g.live.map((p) => `<div class="ready-chip ${p.listo ? 'is-ready' : ''}">${avatarHtml(p, 'avatar--sm')}<span>${esc(p.name)}</span><b>${p.listo ? '✅' : '⏳'}</b></div>`).join('')}</div></div>`;
+      } else if (g.hide && g.phase === 'play') {
+        body = `<div class="stage-center">${label}${hideHtml(g.hide)}</div>`;
+      } else {
+        body = `<div class="stage-center">${g.phase === 'result' && g.versus?.outcome ? `<h2 class="stage-title pop">${esc(g.versus.outcome.title)}</h2><p class="stage-lead">${esc(g.versus.outcome.text)}</p>` : label}${g.kind === 'tira' && g.phase === 'play' ? ropeHtml(g) : ''}<div id="race-slot"></div></div>`;
+      }
+      controls = `<button class="btn btn--lime" type="button" data-host-action="next">${g.phase === 'ready' ? '¡A jugar! →' : 'Siguiente →'}</button>`;
     }
   }
 
@@ -924,6 +933,11 @@ function renderStage(s) {
   els.stageControls.innerHTML = controls;
   els.stageControls.hidden = !controls;
   els.stageBody.scrollTop = 0;
+  const explain = g.mode === 'movil' && g.phase === 'ready' ? `${g.kind}:${g.round}` : '';
+  if (explain && explain !== explained) playVoice(`g-${g.kind}`);
+  explained = explain;
+  const slot = $('#race-slot');
+  if (slot && g.mode === 'movil') mountRace(slot, `${s.code}:${g.kind}:${g.round}`, g.phase === 'result' ? g.results : g.live, g.phase === 'result');
 
   if (g.endsAt) timerStop = startTimer($('#stage-timer'), g.endsAt, s.serverNow);
 }

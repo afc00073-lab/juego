@@ -1963,3 +1963,12 @@ body.editor-open {
 .mv-full .mv-canvas { width: min(100vw - 12px, (100dvh - 150px) * 320 / 420); height: auto; max-width: none; max-height: none; aspect-ratio: 320 / 420; touch-action: none; }
 .mv-full .btn { flex: none; width: min(100%, 420px); }
 body.mv-playing .reaction-bar, body.mv-playing .music-btn { display: none; }
+
+.mv-full { padding: 0; gap: 0; }
+.mv-full .mv-canvas { display: block; aspect-ratio: auto; }
+.mv-full .mv-sensors { position: absolute; left: 20px; right: 20px; bottom: 16px; width: auto; }
+.char-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.char-pick button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 16px; border: 3px solid #ffffff33; background: #ffffff14; color: #fff; font-weight: 700; font-size: 12px; }
+.char-pick button.is-mine { border-color: #c6ff4d; background: #c6ff4d33; transform: scale(1.04); }
+.char-pick canvas { width: 64px; height: 75px; }
+.phone .howto__demo { height: 96px; }

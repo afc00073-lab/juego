@@ -1,5 +1,6 @@
 // La isla del tablero: relieve por zonas, camino serpenteante, casillas, río, puentes y volcán.
 import * as THREE from 'three';
+import { createSea } from './isle-fx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addScenery } from './scenery.js';
 
@@ -232,7 +233,7 @@ export function ribbon(points, width, material, vScale = 0.2) {
 
 const TYPE_LOOK = {
   atajo: ['#12c46b', '🚀'], resbalon: ['#ff4d3d', '🍌'], evento: ['#8b5cff', '❓'], norma: ['#ff3d8b', '📜'],
-  duelo: ['#e8262f', '⚔️'], todos: ['#ff8a00', '👊'], coop: ['#00b3a1', '🤝'], gracia: ['#ffd60a', '😜']
+  duelo: ['#e8262f', '⚔️'], todos: ['#ff8a00', '👊'], coop: ['#00b3a1', '🏁'], gracia: ['#ffd60a', '😜']
 };
 
 function pads(scene, party, path) {
@@ -288,6 +289,7 @@ function water(scene, tex, ground, samples) {
   const sea = part(scene, new THREE.PlaneGeometry(520, 520, 110, 110), mat(0xffffff, { map: tex.water, roughness: 0.22, metalness: 0.12 }), 0, -0.75, 0);
   sea.rotation.x = -Math.PI / 2;
   sea.castShadow = false;
+  sea.visible = false; // lo sustituye el mar con espuma de isle-fx
 
   const curve = new THREE.CatmullRomCurve3(RIVER.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   let level = 99;
@@ -413,10 +415,10 @@ export function buildScene(party) {
   const scene = new THREE.Scene();
   const tex = makeTextures();
   scene.background = tex.sky;
-  scene.fog = new THREE.Fog(0xaee6ff, 150, 330);
-  scene.add(new THREE.HemisphereLight(0xdff4ff, 0x6a7a3a, 1.35));
-  const sun = new THREE.DirectionalLight(0xfff0cc, 2.3);
-  sun.position.set(38, 70, 34);
+  scene.fog = new THREE.Fog(0xffd9c2, 170, 380);
+  scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x8a6a4a, 1.15));
+  const sun = new THREE.DirectionalLight(0xffdca8, 2.9);
+  sun.position.set(52, 52, 26);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, far: 200 });
   sun.shadow.mapSize.set(2048, 2048);
@@ -434,6 +436,8 @@ export function buildScene(party) {
   const river = riverDistance;
   const alive = addScenery(scene, { tex, ground, path, samples, river, coast });
   wet.sea.userData.keep = true;
+  const ocean = createSea((x, z) => ground.height(x, z, undefined, false));
+  scene.add(ocean.mesh);
   bake(scene);
   // Aro luminoso bajo el personaje al que sigue la cámara
   const halo = part(scene, new THREE.TorusGeometry(1.7, 0.16, 10, 40), mat(0xfff29a, { emissive: 0xffd000, emissiveIntensity: 1.4 }));
@@ -494,7 +498,7 @@ export function buildScene(party) {
     const pos = wet.sea.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 0.22 + t * 1.5) * 0.2 + Math.cos(pos.getY(i) * 0.27 + t * 1.1) * 0.18);
     pos.needsUpdate = true;
-    tex.water.offset.set(t * 0.005, t * 0.003);
+    ocean.tick(t);
     wet.flow.offset.y = -t * 0.35;
     for (const f of tiles.floats) f.s.position.y = f.y + Math.sin(t * 2.5 + f.off) * 0.3;
     halo.visible = Boolean(focus);

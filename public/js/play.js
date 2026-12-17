@@ -1,6 +1,10 @@
 import { splash } from './splash.js';
 import { mimBanner } from './mim.js';
-import { mountThrow, mountMotionGame, stopSensors } from './phone-party.js';
+import { mountThrow, stopSensors } from './phone-party.js';
+import { mountGame, stopGame, updateStandings, myChar, saveChar } from './minijuego.js';
+import { howtoHtml } from './juegos/howto.js';
+import { CHARS, drawChar } from './juegos/chars.js';
+import { enableMotion } from './motion.js';
 import { phoneMusic } from './phone-music.js';
 import {
   socket, $, $$, esc, avatarHtml, toast, startTimer, mountReactionBar, loadProfile,
@@ -734,9 +738,47 @@ function buildMovil(s) {
   const g = s.game;
   const head = gameHead(g, g.round ? `Juego ${g.round} de ${g.totalRounds}` : 'Preparados');
   const out = g.versus?.players && !g.versus.players.includes(s.you.id);
+  if (g.phase !== 'play' || out) stopGame();
   if (out && g.phase !== 'done') {
     stopSensors();
     return { html: head + waitCard('🍿', g.versus.label, 'Te toca mirar y meter presión.') };
+  }
+  const mine = g.phase === 'result' && g.results?.find((r) => r.id === s.you.id);
+  if (mine) {
+    stopSensors();
+    const medal = ['🥇', '🥈', '🥉'][mine.rank - 1] ?? '🐢';
+    const moved = g.versus?.outcome?.deltas?.[s.you.id];
+    return { html: head + waitCard(medal, `${mine.rank}º puesto`, `${mine.value} puntos${moved ? ` · ${moved > 0 ? 'avanzas' : 'retrocedes'} ${Math.abs(moved)} casillas` : ''}`) };
+  }
+  if (g.phase === 'ready') {
+    return {
+      html: head + howtoHtml(g.kind) + `${g.kind === 'escondite' ? '' : `<p class="phone-hint">Elige tu personaje</p><div class="char-pick">${CHARS.map((c) => `<button type="button" data-char="${c.id}" class="${c.id === myChar() ? 'is-mine' : ''}"><canvas width="96" height="112"></canvas><span>${c.name}</span></button>`).join('')}</div>`}
+        <button class="btn btn--lime btn--lg btn--block" type="button" id="ready-btn" ${g.ready ? 'disabled' : ''}>${g.ready ? '✅ Esperando a los demás' : '✅ ¡Listo!'}</button>`,
+      after: () => {
+        const paint = () => document.querySelectorAll('.char-pick button').forEach((b) => {
+          const c = b.querySelector('canvas').getContext('2d');
+          c.clearRect(0, 0, 96, 112);
+          drawChar(c, b.dataset.char, 48, 108, 84, 1, { avatar: s.you.avatar });
+          b.classList.toggle('is-mine', b.dataset.char === myChar());
+        });
+        paint();
+        setTimeout(paint, 400); // cuando ya ha cargado tu foto
+        socket.emit('game:action', { type: 'char', char: myChar() });
+        $('.char-pick')?.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-char]');
+          if (!b) return;
+          saveChar(b.dataset.char);
+          paint();
+          socket.emit('game:action', { type: 'char', char: b.dataset.char });
+        });
+        $('#ready-btn').addEventListener('click', async () => {
+          if (g.kind === 'agitar') await enableMotion();
+          socket.emit('game:action', { type: 'listo' });
+          $('#ready-btn').textContent = '✅ Esperando a los demás';
+          $('#ready-btn').disabled = true;
+        });
+      }
+    };
   }
   if (g.phase === 'play' && g.kind === 'escondite') {
     stopSensors();
@@ -763,7 +805,8 @@ function buildMovil(s) {
   if (g.phase === 'play') {
     return {
       html: head + (g.versus ? `<p class="phone-hint">${esc(g.versus.label)}</p>` : '') + '<div class="phone-card pop" id="mv-box"></div>',
-      after: () => mountMotionGame($('#mv-box'), g.kind, socket)
+      after: () => mountGame($('#mv-box'), g, s.you, socket),
+      live: (gg) => updateStandings(gg.live)
     };
   }
   stopSensors();

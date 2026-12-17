@@ -181,16 +181,16 @@ function connectedPlayersOf(room) {
 // tablero hasta llegar al final. El estado del minijuego vive en room.game; room.party
 // guarda la posición y la fase (board | playing | finished).
 
-// Las pruebas se turnan por tipos (hablar, ingenio, actuar y móvil) en un orden distinto cada fiesta.
+// Las pruebas se turnan por tipos (hablar, ingenio y actuar) en un orden distinto cada fiesta.
+// Los minijuegos de móvil salen solo en los retos.
 const PARTY_GROUPS = {
   preguntas: [['quien', 4, '¿Quién es más...?'], ['saber', 4, 'El Saber es Poder'], ['nunca', 5, 'Yo nunca'], ['sido', null, '¿Has sido tú?'], ['parejas', 3, 'Pareja perfecta']],
   ingenio: [['frase', 3, 'Termina la frase'], ['mentira', 3, 'Mentira piadosa'], ['impostor', 2, 'El impostor']],
-  actuar: [['mimica', null, 'Mímica, tabú y cine'], ['retos', 2, 'Retos en pareja'], ['foto', null, 'Dibuja la foto']],
-  movil: [['movil', 3, 'Retos de la isla', { set: 'isla' }], ['reflejos', 3, 'Duelo de reflejos'], ['movil', 3, 'Juegos de móvil']]
+  actuar: [['mimica', null, 'Mímica, tabú y cine'], ['foto', null, 'Dibuja la foto']]
 };
 
 function buildOrder() {
-  const groups = [...shuffle(['preguntas', 'ingenio', 'actuar']), 'movil'];
+  const groups = shuffle(['preguntas', 'ingenio', 'actuar']);
   const decks = Object.fromEntries(groups.map((g) => [g, shuffle(PARTY_GROUPS[g])]));
   return Array.from({ length: 6 }, (_, i) => groups.map((g) => decks[g][i % decks[g].length])).flat();
 }
@@ -206,8 +206,8 @@ const PARTY_TYPES = {
   coop: [21, 52, 81],
   gracia: [2, 6, 11, 15, 18, 23, 27, 30, 35, 40, 46, 50, 54, 62, 65, 68, 72, 77, 83, 87, 92, 95, 99]
 };
-const TYPE_LABEL = { evento: 'Sorpresa', norma: 'Norma', duelo: 'Duelo 1 contra 1', todos: '1 contra todos', coop: 'Todos a una' };
-const SPECIAL = { duelo: '1v1', todos: '1vall', coop: 'coop' };
+const TYPE_LABEL = { evento: 'Sorpresa', norma: 'Norma', duelo: 'Duelo 1 contra 1', todos: '1 contra todos', coop: 'Todos contra todos' };
+const SPECIAL = { duelo: '1v1', todos: '1vall', coop: 'ffa' };
 
 const PARTY_BOARD = Array.from({ length: PARTY_SIZE }, (_, i) => {
   const n = i + 1;
@@ -319,7 +319,7 @@ function nextThrower(room) {
     const here = [...room.players.values()].filter((p) => p.connected);
     // Al acabar cada ronda se alterna: un reto especial y un suceso en el mapa.
     if (here.length > 1 && party.round % 2 === 1) {
-      const types = here.length > 2 ? ['1vall', '1v1', 'coop'] : ['1v1', 'coop'];
+      const types = here.length > 2 ? ['1vall', '1v1', 'ffa'] : ['1v1', 'ffa'];
       const n = party.specials++;
       party.special = { type: types[n % types.length], player: here[n % here.length].id };
       if (startSpecial(room)) return;
@@ -328,7 +328,7 @@ function nextThrower(room) {
   broadcast(room);
 }
 
-/** Minijuego extra: duelo, uno contra todos o cooperativo. */
+/** Minijuego extra: duelo, uno contra todos o todos contra todos. */
 function startSpecial(room) {
   const party = room.party;
   const { type, player } = party.special;
@@ -340,8 +340,9 @@ function startSpecial(room) {
   const rivals = here.filter((p) => p.id !== player);
   const duelists = type === '1v1' ? [player, rivals[rnd(0, rivals.length - 1)].id] : null;
   party.phase = 'playing';
-  party.current = { mode: 'movil', label: { '1v1': 'Duelo 1 contra 1', '1vall': '1 contra todos', coop: 'Todos a una' }[type] };
-  launchGame(room, 'movil', { rounds: 1, versus: type, hero: player, duelists });
+  party.current = { mode: 'movil', label: { '1v1': 'Duelo 1 contra 1', '1vall': '1 contra todos', ffa: 'Todos contra todos' }[type] };
+  launchGame(room, 'movil', { rounds: 1, versus: type, hero: player, duelists, avoid: party.played });
+  party.played = [room.game.kinds[0], ...(party.played ?? [])].slice(0, 6);
   return true;
 }
 
@@ -393,8 +394,8 @@ function throwDice(room, power) {
 
   if (SPECIAL[tile?.mode] && room.players.size > 1) {
     party.special = { type: SPECIAL[tile.mode], player: id };
-    const what = { duelo: 'reta a otro en un duelo', todos: 'se enfrenta a todos los demás', coop: 'convoca un reto en equipo' }[tile.mode];
-    move.event = { title: `${{ duelo: '⚔️', todos: '👊', coop: '🤝' }[tile.mode]} ${tile.label}`, text: `${name} ${what}. ¡A los móviles!`, good: true };
+    const what = { duelo: 'reta a otro en un duelo', todos: 'se enfrenta a todos los demás', coop: 'convoca un todos contra todos' }[tile.mode];
+    move.event = { title: `${{ duelo: '⚔️', todos: '👊', coop: '🏁' }[tile.mode]} ${tile.label}`, text: `${name} ${what}. ¡A los móviles!`, good: true };
   } else if (tile?.mode === 'gracia') {
     const g = GRACIAS[tile.gracia];
     move.event = { title: `${g.icon} ${g.title}`, text: `${name} ${g.text}`, good: true };

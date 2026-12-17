@@ -1,4 +1,5 @@
 // La isla en 3D: camino en espiral hasta la cima, una ficha por jugador, presentador y dados.
+import { createPost } from './isle-fx.js';
 import * as THREE from 'three';
 import { esc, avatarHtml } from './shared.js';
 import { buildScene, zoneOf, ZONES } from './board3d.js';
@@ -26,9 +27,10 @@ function create(party, socket) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.info.autoReset = false;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.autoClear = false;
   root.prepend(renderer.domElement);
+  let post = null;
   const host = createPresenter();
   root.append(host.el);
 
@@ -52,6 +54,7 @@ function create(party, socket) {
     }
   });
 
+  post = createPost(renderer, w.scene, w.camera);
   let size = '';
   const loop = (now) => {
     if (!root.isConnected) return requestAnimationFrame(loop);
@@ -60,6 +63,7 @@ function create(party, socket) {
     if (size !== `${cw}x${ch}`) {
       size = `${cw}x${ch}`;
       renderer.setSize(cw, ch, false);
+      post.resize(cw, ch);
       w.camera.aspect = w.dice.camera.aspect = cw / ch;
       w.camera.updateProjectionMatrix();
       w.dice.camera.updateProjectionMatrix();
@@ -107,7 +111,12 @@ function create(party, socket) {
     root.dataset.calls = renderer.info.render.calls;
     renderer.info.reset();
     renderer.clear();
-    renderer.render(w.scene, w.camera);
+    // Si el ordenador no puede con los efectos, se quitan y la isla sigue fluida
+    w.frame = (w.frame ?? 0.016) * 0.97 + dt * 0.03;
+    w.age = (w.age ?? 0) + dt;
+    if (w.age > 6 && w.frame > 1 / 27) w.plain = true;
+    if (w.plain) renderer.render(w.scene, w.camera);
+    else post.render();
     if (w.dice.active) {
       renderer.clearDepth();
       renderer.render(w.dice.scene, w.dice.camera);

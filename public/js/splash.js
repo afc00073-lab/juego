@@ -1,5 +1,5 @@
 // Cortinilla animada antes de cada juego: rayos, icono gigante, título letra a letra y 3, 2, 1.
-import { esc } from './shared.js';
+import { esc, avatarHtml } from './shared.js';
 import { sfx } from './sfx.js';
 import { playVoice } from './voz.js';
 
@@ -34,11 +34,12 @@ const INFO = {
 
 let last = '';
 export function splash(g) {
-  const key = g?.mode === 'movil' && g.phase === 'ready' ? g.kind : g?.mode === 'mimica' && g.phase === 'ready' ? `actuar-${g.kind}` : g?.phase === 'intro' ? g.mode : '';
+  const key = g?.mode === 'mimica' && g.phase === 'ready' ? `actuar-${g.kind}` : g?.phase === 'intro' ? g.mode : '';
   const id = key && `${key}:${g.round ?? 0}`;
   if (id === last) return;
   last = id;
   document.querySelector('.splash')?.remove();
+  if (g?.mode === 'movil' && g.phase === 'intro' && g.versus) return challenge(g.versus);
   if (!INFO[key]) return;
   const [icon, title, how, color] = INFO[key];
   const el = document.createElement('div');
@@ -58,4 +59,23 @@ export function splash(g) {
     sfx('hop', k * 2);
   }, 1500 + k * 550));
   setTimeout(() => el.remove(), 3900);
+}
+
+/** «¡Empieza el reto!»: quién se enfrenta a quién y qué se juega. */
+function challenge(v) {
+  const el = document.createElement('div');
+  el.className = 'splash reto';
+  const side = (list, n) => `<div class="reto__side reto__side--${n}">${list.map((p) => `<figure>${avatarHtml(p, list.length > 2 ? 'avatar--lg' : 'avatar--xl')}<figcaption>${esc(p.name)}</figcaption></figure>`).join('')}</div>`;
+  el.innerHTML = `<div class="splash__rays"></div>
+    <div class="reto__alarm">🚨 ¡EMPIEZA EL RETO! 🚨</div>
+    <div class="reto__vs">${side(v.sides[0], 1)}${v.sides[1] ? `<b>VS</b>${side(v.sides[1], 2)}` : ''}</div>
+    <h2>${v.type === '1v1' ? 'Duelo' : v.type === '1vall' ? 'Uno contra todos' : 'Todos contra todos'}</h2>
+    <p>${esc(v.stakes)}</p>`;
+  document.body.append(el);
+  sfx('horn');
+  setTimeout(() => sfx('boom'), 650);
+  setTimeout(() => sfx('win'), 1300);
+  navigator.vibrate?.([200, 100, 200, 100, 400]);
+  if (!document.body.classList.contains('phone') && document.querySelector('#host-main')) playVoice('g-reto');
+  setTimeout(() => el.remove(), 4600);
 }
